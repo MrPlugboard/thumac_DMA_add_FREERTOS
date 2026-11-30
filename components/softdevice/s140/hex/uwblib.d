@@ -1,0 +1,9 @@
+..\..\..\..\..\..\components\softdevice\s140\hex\uwblib.o: ..\..\..\..\..\..\uwbLib\uwbLib.c
+..\..\..\..\..\..\components\softdevice\s140\hex\uwblib.o: ..\..\..\..\..\..\uwbLib\uwbLib.h
+..\..\..\..\..\..\components\softdevice\s140\hex\uwblib.o: ..\..\..\..\..\..\uwbLib\deca_device_api.h
+..\..\..\..\..\..\components\softdevice\s140\hex\uwblib.o: ..\..\..\..\..\..\uwbLib\deca_types.h
+..\..\..\..\..\..\components\softdevice\s140\hex\uwblib.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stddef.h
+..\..\..\..\..\..\components\softdevice\s140\hex\uwblib.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+..\..\..\..\..\..\components\softdevice\s140\hex\uwblib.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\string.h
+..\..\..\..\..\..\components\softdevice\s140\hex\uwblib.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\math.h
+..\..\..\..\..\..\components\softdevice\s140\hex\uwblib.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdio.h

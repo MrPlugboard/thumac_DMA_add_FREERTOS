@@ -1,0 +1,9 @@
+..\..\..\..\..\..\components\softdevice\s140\hex\dw3000_device.o: ..\..\..\..\..\..\uwbLib\dw3000_device.c
+..\..\..\..\..\..\components\softdevice\s140\hex\dw3000_device.o: ..\..\..\..\..\..\uwbLib\deca_device_api.h
+..\..\..\..\..\..\components\softdevice\s140\hex\dw3000_device.o: ..\..\..\..\..\..\uwbLib\deca_types.h
+..\..\..\..\..\..\components\softdevice\s140\hex\dw3000_device.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stddef.h
+..\..\..\..\..\..\components\softdevice\s140\hex\dw3000_device.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+..\..\..\..\..\..\components\softdevice\s140\hex\dw3000_device.o: ..\..\..\..\..\..\uwbLib\deca_interface.h
+..\..\..\..\..\..\components\softdevice\s140\hex\dw3000_device.o: ..\..\..\..\..\..\uwbLib\deca_regs.h
+..\..\..\..\..\..\components\softdevice\s140\hex\dw3000_device.o: ..\..\..\..\..\..\uwbLib\deca_vals.h
+..\..\..\..\..\..\components\softdevice\s140\hex\dw3000_device.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdlib.h

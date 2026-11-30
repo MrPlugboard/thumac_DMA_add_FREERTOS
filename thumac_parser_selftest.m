@@ -1,0 +1,100 @@
+function thumac_parser_selftest()
+%THUMAC_PARSER_SELFTEST Check mixed-frame parsing without hardware.
+
+    imu = zeros(22, 1, 'uint8');
+    imu(1:4) = uint8([235; 144; 18; 0]);
+    imu(5:6) = uint8([52; 18]);           % timestamp 0x1234
+    imu(7:8) = uint8([133; 255]);         % gyro X = -123
+    imu(17:18) = uint8([232; 3]);         % acc Z = 1000
+    imu(19:21) = uint8([55; 1; 255]);
+    imu(22) = uint8(mod(sum(double(imu(3:21))), 256));
+    imuAfterWrap = imu;
+    imuAfterWrap(21) = 0;
+    imuAfterWrap(22) = uint8(mod(sum(double(imuAfterWrap(3:21))), 256));
+
+    uwb = zeros(544, 1, 'uint8');
+    uwb(1:4) = uint8([235; 144; 28; 2]);
+    uwb(5:8) = uint8([120; 86; 52; 18]); % device 0x12345678
+    uwb(9:12) = uint8([1; 2; 5; 0]);
+    uwb(13:16) = uint8([235; 144; 18; 0]); % header-like payload
+    uwb(29:30) = uint8([210; 4]);         % distance = 1234 cm
+    uwb(31:32) = uint8([226; 255]);       % AoA = -30
+    uwb(541:543) = uint8([50; 1; 10]);
+    uwb(544) = uint8(mod(sum(double(uwb(3:543))), 256));
+
+    damaged = uwb;
+    damaged(544) = bitxor(damaged(544), uint8(1));
+    diag = zeros(92, 1, 'uint8');
+    diag(1:4) = uint8([235; 144; 88; 0]);
+    diag(5:8) = uint8([1; 0; 0; 0]); % format version
+    diag(9:12) = uint8([0; 4; 0; 0]); % uptime: 1024 ticks
+    diag(29:32) = uint8([2; 0; 0; 0]); % timer TX failures
+    diag(89:91) = uint8([56; 1; 7]);
+    diag(92) = uint8(mod(sum(double(diag(3:91))), 256));
+    diag2 = zeros(124, 1, 'uint8');
+    diag2(1:4) = uint8([235; 144; 120; 0]);
+    diag2(5:8) = uint8([2; 0; 0; 0]); % format version
+    diag2(89:92) = uint8([160; 0; 0; 0]); % max entry late: 10 us at 16 MHz
+    diag2(93:96) = uint8([32; 0; 0; 0]); % failed entry late: 2 us
+    diag2(113:116) = uint8([1; 0; 0; 0]); % A1 failed
+    diag2(117:120) = uint8([128; 62; 0; 0]); % 16000 ticks/ms
+    diag2(121:123) = uint8([56; 1; 8]);
+    diag2(124) = uint8(mod(sum(double(diag2(3:123))), 256));
+    raw = [uint8([0; 17; 34]); imu; diag; diag2; damaged; imuAfterWrap; uwb; ...
+        uint8([235; 144; 18; 0; 9])];
+    result = thumac_parse_stream(raw);
+    s = result.stats;
+    assert(s.imu_packet_num == 2 && s.uwb_packet_num == 1 && ...
+        s.diag_packet_num == 2);
+    assert(s.crc_errors == 1 && s.incomplete_tail_bytes == 5);
+    assert(s.imu_missing_estimate == 0 && s.imu_large_jumps == 0);
+    assert(result.both_streams_present);
+    assert(result.imu(1).raw_imu_stamp == 4660);
+    assert(result.imu(1).raw_gyr_x == -123);
+    assert(result.imu(1).raw_acc_z == 1000);
+    assert(result.uwb(1).dev_id == hex2dec('12345678'));
+    assert(result.uwb(1).pair_meass(1).dist == 1234);
+    assert(result.uwb(1).pair_meass(1).aoa == -30);
+    assert(result.diag(1).uptime_ticks == 1024);
+    assert(result.diag(1).timer_tx_failures == 2);
+    assert(result.diag(1).sequence == 7);
+    assert(result.diag(2).version == 2);
+    assert(result.diag(2).max_timer0_entry_late_ticks == 160);
+    assert(result.diag(2).max_failed_entry_late_ticks == 32);
+    assert(result.diag(2).failed_tx_stage_mask == 1);
+    assert(result.diag(2).timer_ticks_per_ms == 16000);
+    assert(s.diag_missing_estimate == 0);
+    assert(numel(result.imu_frame_end_bytes) == 2);
+    assert(numel(result.uwb_frame_end_bytes) == 1);
+    assert(numel(result.diag_frame_end_bytes) == 2);
+
+    uwb31 = uwb;
+    uwb31(543) = 31;
+    uwb31(544) = uint8(mod(sum(double(uwb31(3:543))), 256));
+    uwb0 = uwb31;
+    uwb0(543) = 0;
+    uwb0(544) = uint8(mod(sum(double(uwb0(3:543))), 256));
+    uwb1 = uwb0;
+    uwb1(543) = 1;
+    uwb1(544) = uint8(mod(sum(double(uwb1(3:543))), 256));
+    wrapped = thumac_parse_stream([uwb31; uwb0; uwb1]);
+    assert(wrapped.stats.uwb_missing_estimate == 0 && ...
+        wrapped.stats.uwb_large_jumps == 0 && ...
+        wrapped.stats.uwb_reset_candidates == 0);
+
+    % Exactly 100 IMU and 10 UWB valid frames in each of two seconds.
+    synthetic = struct();
+    synthetic.raw_byte_count = 220;
+    synthetic.imu_frame_end_bytes = setdiff((1:220)', (11:11:220)');
+    synthetic.uwb_frame_end_bytes = (11:11:220)';
+    offsets = (1:220)';
+    times = ((0:219)' + 0.5) / 110;
+    frequency = thumac_measure_frequency(synthetic, 2, offsets, times);
+    assert(frequency.imu.average_hz == 100);
+    assert(frequency.uwb.average_hz == 10);
+    assert(isequal(frequency.imu.per_second_counts, [100; 100]));
+    assert(isequal(frequency.uwb.per_second_counts, [10; 10]));
+    untimed = thumac_measure_frequency(synthetic, 2);
+    assert(isempty(untimed.imu.per_second_counts));
+    fprintf('THUMAC parser self-test passed.\n');
+end

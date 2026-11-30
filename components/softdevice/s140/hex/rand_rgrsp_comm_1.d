@@ -1,0 +1,11 @@
+..\..\..\..\..\..\components\softdevice\s140\hex\rand_rgrsp_comm_1.o: ..\..\..\..\..\..\uwbLib\rand_rgrsp_comm.c
+..\..\..\..\..\..\components\softdevice\s140\hex\rand_rgrsp_comm_1.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdlib.h
+..\..\..\..\..\..\components\softdevice\s140\hex\rand_rgrsp_comm_1.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\assert.h
+..\..\..\..\..\..\components\softdevice\s140\hex\rand_rgrsp_comm_1.o: ..\..\..\..\..\..\uwbLib\common.h
+..\..\..\..\..\..\components\softdevice\s140\hex\rand_rgrsp_comm_1.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+..\..\..\..\..\..\components\softdevice\s140\hex\rand_rgrsp_comm_1.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\math.h
+..\..\..\..\..\..\components\softdevice\s140\hex\rand_rgrsp_comm_1.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\string.h
+..\..\..\..\..\..\components\softdevice\s140\hex\rand_rgrsp_comm_1.o: ..\..\..\..\..\..\uwbLib\thuwb_int.h
+..\..\..\..\..\..\components\softdevice\s140\hex\rand_rgrsp_comm_1.o: ..\..\..\..\..\..\uwbLib\rand_rgrsp_type.h
+..\..\..\..\..\..\components\softdevice\s140\hex\rand_rgrsp_comm_1.o: ..\..\..\..\..\..\uwbLib\rand_rgrsp_frame_cnt.h
+..\..\..\..\..\..\components\softdevice\s140\hex\rand_rgrsp_comm_1.o: ..\..\..\..\..\..\uwbLib\rand_rgrsp_comm.h

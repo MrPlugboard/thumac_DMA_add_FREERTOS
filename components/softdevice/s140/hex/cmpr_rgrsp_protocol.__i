@@ -1,0 +1,6 @@
+--c99 -c --cpu Cortex-M4.fp -D__MICROLIB -g -O3 --apcs=interwork --split_sections -I ..\..\..\config -I ..\config --reduce_paths
+-I.\RTE\_flash_s140_nrf52_7.2.0_softdevice
+-ID:\Kei524a\install\ARM\PACK\NordicSemiconductor\nRF_DeviceFamilyPack\8.35.0\Device\Include
+-ID:\Kei524a\install\ARM\CMSIS\Include
+-D__UVISION_VERSION="524" -D_RTE_ -DNRF52840_XXAA -D__HEAP_SIZE="8192" -D__STACK_SIZE="8192"
+-o ..\..\..\..\..\..\components\softdevice\s140\hex\cmpr_rgrsp_protocol.o --omf_browse ..\..\..\..\..\..\components\softdevice\s140\hex\cmpr_rgrsp_protocol.crf --depend ..\..\..\..\..\..\components\softdevice\s140\hex\cmpr_rgrsp_protocol.d "..\..\..\..\..\..\Protocol\cmpr_rgrsp_protocol.c"
