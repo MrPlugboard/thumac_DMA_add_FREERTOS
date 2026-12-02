@@ -1,0 +1,26 @@
+# Build products
+build/
+*.o
+*.o.d
+*.d
+*.elf
+*.bin
+*.map
+*.dump
+*.dasm
+*.srec
+*.verilog
+*.crf
+*.dep
+*.htm
+*.123
+*.axf
+*.zip
+
+
+# Local IDE and OS files
+.metadata/
+.DS_Store
+
+# Data
+*.mat
