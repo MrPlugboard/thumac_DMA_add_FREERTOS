@@ -329,31 +329,29 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
             end
         else
             if profile.version == 2
-                fprintf('FreeRTOS task scheduled time since boot (%d snapshots, 64 MHz):\n', ...
+                fprintf('Task timing needs at least two snapshots from the same boot; captured %d.\n', ...
                     numel(result.profile));
-                fprintf('  Excludes other tasks; interrupts returning to the same task remain included.\n');
-                names = {'uwb_init', 'aoa', 'imu', 'uwb_report', 'uart_cmd'};
             else
                 fprintf('Task/IRQ wall-span timing since boot (%d snapshots, 64 MHz):\n', ...
                     numel(result.profile));
                 names = {'uwb_init', 'aoa', 'imu', 'uwb_report', ...
                     'uart_cmd', 'uwb_irq', 'timer0', 'timer1'};
-            end
-            for k = 1:numel(names)
-                slot = profile.(names{k});
-                if slot.calls == 0
-                    fprintf('  %-11s no samples\n', names{k});
-                    continue;
-                end
-                fprintf('  %-11s n=%u, mean %.1f us, min/max %.1f/%.1f us', ...
-                    names{k}, slot.calls, ...
-                    double(slot.total_cycles) / double(slot.calls) / 64, ...
-                    double(slot.min_cycles) / 64, double(slot.max_cycles) / 64);
-                if k <= 5
-                    fprintf(', task-switched %.1f%%\n', ...
-                        100 * double(slot.task_switched_calls) / double(slot.calls));
-                else
-                    fprintf(' (IRQ)\n');
+                for k = 1:numel(names)
+                    slot = profile.(names{k});
+                    if slot.calls == 0
+                        fprintf('  %-11s no samples\n', names{k});
+                        continue;
+                    end
+                    fprintf('  %-11s n=%u, mean %.1f us, min/max %.1f/%.1f us', ...
+                        names{k}, slot.calls, ...
+                        double(slot.total_cycles) / double(slot.calls) / 64, ...
+                        double(slot.min_cycles) / 64, double(slot.max_cycles) / 64);
+                    if k <= 5
+                        fprintf(', task-switched %.1f%%\n', ...
+                            100 * double(slot.task_switched_calls) / double(slot.calls));
+                    else
+                        fprintf(' (IRQ)\n');
+                    end
                 end
             end
         end

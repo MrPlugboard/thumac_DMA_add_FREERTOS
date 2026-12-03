@@ -33,14 +33,13 @@ typedef struct {
 } thumac_profile_task_clock_t;
 
 extern thumac_profile_t thumac_profile;
-extern volatile uint32_t thumac_profile_switch_count;
 
 static inline void thumac_profile_record(thumac_profile_slot_t *slot,
                                          uint64_t elapsed_cycles,
                                          uint32_t switched)
 {
     uint32_t bounded = elapsed_cycles > UINT32_MAX ? UINT32_MAX : (uint32_t)elapsed_cycles;
-    if (slot->calls == 0 || bounded < slot->min_cycles)
+    if (bounded < slot->min_cycles)
         slot->min_cycles = bounded;
     if (bounded > slot->max_cycles)
         slot->max_cycles = bounded;

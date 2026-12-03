@@ -11,13 +11,13 @@ function summary = thumac_profile_window(profiles)
     names = {'uwb_init', 'aoa', 'imu', 'uwb_report', 'uart_cmd'};
     segmentStart = 1;
     for k = 2:numel(profiles)
-        reset = profiles(k).uptime_ticks <= profiles(k - 1).uptime_ticks;
+        uptimeWentBack = profiles(k).uptime_ticks < profiles(k - 1).uptime_ticks;
+        nearTickWrap = double(profiles(k - 1).uptime_ticks) > 2^32 - 120 * 1024;
+        reset = uptimeWentBack && ~nearTickWrap;
         for j = 1:numel(names)
             now = profiles(k).(names{j});
             before = profiles(k - 1).(names{j});
-            reset = reset || now.calls < before.calls || ...
-                now.total_cycles < before.total_cycles || ...
-                now.task_switched_calls < before.task_switched_calls;
+            reset = reset || now.total_cycles < before.total_cycles;
         end
         if reset, segmentStart = k; end
     end
@@ -26,7 +26,8 @@ function summary = thumac_profile_window(profiles)
 
     first = profiles(1);
     last = profiles(end);
-    summary.window_seconds = double(last.uptime_ticks - first.uptime_ticks) / 1024;
+    summary.window_seconds = mod(double(last.uptime_ticks) - ...
+        double(first.uptime_ticks), 2^32) / 1024;
     summary.snapshot_count = numel(profiles);
     summary.available = summary.window_seconds > 0;
     if ~summary.available, return; end
@@ -35,10 +36,10 @@ function summary = thumac_profile_window(profiles)
         name = names{j};
         before = first.(name);
         after = last.(name);
-        slot.calls = double(after.calls) - double(before.calls);
+        slot.calls = mod(double(after.calls) - double(before.calls), 2^32);
         slot.total_cycles = double(after.total_cycles - before.total_cycles);
-        slot.task_switched_calls = double(after.task_switched_calls) - ...
-            double(before.task_switched_calls);
+        slot.task_switched_calls = mod(double(after.task_switched_calls) - ...
+            double(before.task_switched_calls), 2^32);
         if slot.calls > 0
             slot.mean_us = slot.total_cycles / slot.calls / 64;
             slot.task_switched_percent = 100 * slot.task_switched_calls / slot.calls;
@@ -51,7 +52,7 @@ function summary = thumac_profile_window(profiles)
         for k = 2:numel(profiles)
             previous = profiles(k - 1).(name);
             current = profiles(k).(name);
-            calls = double(current.calls) - double(previous.calls);
+            calls = mod(double(current.calls) - double(previous.calls), 2^32);
             if calls > 0
                 cycles = double(current.total_cycles - previous.total_cycles);
                 slot.interval_mean_us(k - 1) = cycles / calls / 64;

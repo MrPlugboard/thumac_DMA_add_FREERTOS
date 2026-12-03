@@ -339,7 +339,13 @@ static SemaphoreHandle_t imu_tick;
 volatile uint32_t uwb_event_overflow;
 volatile uint32_t aoa_event_overflow;
 thumac_diag_counters_t thumac_diag;
-thumac_profile_t thumac_profile;
+thumac_profile_t thumac_profile = {
+    .uwb_init = {.min_cycles = UINT32_MAX},
+    .aoa = {.min_cycles = UINT32_MAX},
+    .imu = {.min_cycles = UINT32_MAX},
+    .uwb_report = {.min_cycles = UINT32_MAX},
+    .uart_cmd = {.min_cycles = UINT32_MAX}
+};
 static TaskHandle_t uwb_calc_handle, imu_handle, uwb_report_handle, uart_cmd_handle;
 static thumac_profile_task_clock_t uwb_calc_clock, imu_clock;
 static thumac_profile_task_clock_t uwb_report_clock, uart_cmd_clock;
