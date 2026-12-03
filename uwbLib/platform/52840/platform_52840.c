@@ -511,7 +511,7 @@ static thuwb_platform_ret_code_t platform_52840_init_host_port( ptr_thuwb_platfo
         .timeout_us = 2000U,
         .hwfc = NRF_UARTE_HWFC_DISABLED,
         .parity = NRF_UARTE_PARITY_EXCLUDED,
-        .baudrate = NRF_UARTE_BAUDRATE_115200,
+        .baudrate = NRF_UARTE_BAUDRATE_460800,
         // Match the previous UART pin configuration.
         .pullup_rx = false,
         .int_prio = APP_IRQ_PRIORITY_LOW_MID,

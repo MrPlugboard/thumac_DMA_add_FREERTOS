@@ -740,7 +740,7 @@ int main(void)
 //	rand_rgrsp_start( DEV_ID );
 
 	read_uwb_config();
-	uwb_config.id=4;
+	uwb_config.id=9;
 	uwb_config.aoaOffset=90;  //offset
 float matlab_aoa[360] = {
 -270.0, -269.0, -268.0, -267.0, -266.0, -265.0, -263.5, -262.8, -262.0, -261.5, 
@@ -782,7 +782,7 @@ float matlab_aoa[360] = {
 };
 uwb_config.pdoa1 =-5080;
 uwb_config.pdoa2 =-6369;
-	strcpy(uwb_config.SN, "540119000004");
+	strcpy(uwb_config.SN, "540119000009");
 	for (int k = 0; k<360;k++)
 	{
 		uwb_config.aoa[k]=matlab_aoa[k];
