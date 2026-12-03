@@ -3,6 +3,7 @@ source = 'COM7';              % Serial port, or a .bin/.txt/.hex capture file
 durationSeconds = 30;        % Live serial capture time
 baudRate = 460800;
 fileDurationSeconds = [];    % Old file without .mat: set actual capture time here
+plotNeighbors = true;        % Show and save neighbor distribution chart
 
 % Results are printed below and remain in the workspace as "result".
     scriptDir = fileparts(mfilename('fullpath'));
@@ -112,6 +113,8 @@ fileDurationSeconds = [];    % Old file without .mat: set actual capture time he
     result = thumac_parse_stream(raw);
     result.source = source;
     result.capture_file = captureFile;
+    result.neighbors = thumac_neighbor_stats(result.uwb);
+    result.neighbor_plot_file = '';
     if ~isempty(captureDurationSeconds)
         result.frequency = thumac_measure_frequency(result, ...
             captureDurationSeconds, chunkEndBytes, chunkEndTimesSeconds);
@@ -166,8 +169,48 @@ fileDurationSeconds = [];    % Old file without .mat: set actual capture time he
     end
     if ~isempty(result.uwb)
         last = result.uwb(end);
-        fprintf('Last UWB: ID=%d device=%u nonzero-distance peers=%d\n', ...
-            last.msg_id, last.dev_id, sum([last.pair_meass.dist] > 0));
+        fprintf('Last UWB: ID=%d device=%u | online neighbors=%d | seen in capture=%d\n', ...
+            last.msg_id, last.dev_id, result.neighbors.online_count, ...
+            result.neighbors.seen_count);
+    end
+    if result.neighbors.seen_count == 0
+        fprintf('No valid neighbor measurements (peer ID and distance must be nonzero).\n');
+    else
+        fprintf('Neighbor measurements: distance in m, AoA in signed degrees [-180,180).\n');
+        fprintf('Online means present in the last valid UWB frame; statistics use the full capture.\n');
+        fprintf('Angle mean/SD and P10-P90 account for the +/-180 degree wrap.\n');
+        fprintf('Observed raw AoA range: %d to %d deg\n', ...
+            result.neighbors.raw_angle_min_deg, result.neighbors.raw_angle_max_deg);
+        for peerIndex = 1:result.neighbors.seen_count
+            peer = result.neighbors.peers(peerIndex);
+            if peer.online, state = 'ONLINE';
+            else, state = 'seen earlier'; end
+            fprintf('  swarm=%d peer=%d %s: last distance %.2f m, angle %.1f deg | n=%d, present in %.1f%% of UWB reports, last seen %d frames ago\n', ...
+                peer.swarm_id, peer.dev_id, state, peer.latest_distance_m, ...
+                peer.latest_angle_deg, peer.sample_count, ...
+                peer.report_presence_percent, peer.last_seen_age_frames);
+            fprintf('    distance mean %.2f +/- %.2f m, P10/median/P90 %.2f/%.2f/%.2f m, min/max %.2f/%.2f m\n', ...
+                peer.distance_mean_m, peer.distance_std_m, ...
+                peer.distance_p10_m, peer.distance_median_m, ...
+                peer.distance_p90_m, peer.distance_min_m, peer.distance_max_m);
+            fprintf('    angle circular mean %.1f +/- %.1f deg, P10-P90 offsets %.1f to %.1f deg, concentration R=%.2f\n', ...
+                peer.angle_mean_deg, peer.angle_std_deg, ...
+                peer.angle_p10_offset_deg, peer.angle_p90_offset_deg, ...
+                peer.angle_resultant_length);
+            if peer.angle_resultant_length < 0.2
+                fprintf('    Angle directions are widely spread; the circular mean is unstable.\n');
+            end
+        end
+    end
+    if plotNeighbors
+        plotFile = [captureFile '.neighbors.png'];
+        try
+            thumac_plot_neighbors(result.neighbors, plotFile);
+            result.neighbor_plot_file = plotFile;
+            fprintf('Neighbor chart: %s\n', plotFile);
+        catch plotError
+            warning('THUMAC:Plot', 'Could not draw neighbor chart: %s', plotError.message);
+        end
     end
     if numel(result.diag) >= 2
         firstDiag = result.diag(1);

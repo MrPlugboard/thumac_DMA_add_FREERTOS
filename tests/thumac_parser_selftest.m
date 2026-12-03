@@ -1,6 +1,8 @@
 function thumac_parser_selftest()
 %THUMAC_PARSER_SELFTEST Check mixed-frame parsing without hardware.
 
+    addpath(fileparts(fileparts(mfilename('fullpath'))));
+
     imu = zeros(22, 1, 'uint8');
     imu(1:4) = uint8([235; 144; 18; 0]);
     imu(5:6) = uint8([52; 18]);           % timestamp 0x1234
@@ -96,5 +98,29 @@ function thumac_parser_selftest()
     assert(isequal(frequency.uwb.per_second_counts, [10; 10]));
     untimed = thumac_measure_frequency(synthetic, 2);
     assert(isempty(untimed.imu.per_second_counts));
+
+    % Across the signed-angle boundary, 179 and -179 differ by two degrees.
+    report1 = result.uwb(1);
+    report1.pair_meass(1).swarm_id = uint16(1);
+    report1.pair_meass(1).dev_id = uint8(2);
+    report1.pair_meass(1).dist = uint16(100);
+    report1.pair_meass(1).aoa = int16(179);
+    report2 = report1;
+    report2.pair_meass(1).dist = uint16(300);
+    report2.pair_meass(1).aoa = int16(-179);
+    report3 = result.uwb(1);
+    report3.pair_meass(1).swarm_id = uint16(1);
+    report3.pair_meass(1).dev_id = uint8(3);
+    report3.pair_meass(1).dist = uint16(200);
+    report3.pair_meass(1).aoa = int16(0); % Zero degrees is valid.
+    neighbors = thumac_neighbor_stats([report1; report2; report3]);
+    assert(neighbors.online_count == 1 && neighbors.seen_count == 2);
+    assert(~neighbors.peers(1).online && neighbors.peers(2).online);
+    assert(abs(abs(neighbors.peers(1).angle_mean_deg) - 180) < 1e-10);
+    assert(abs(neighbors.peers(1).angle_std_deg - sqrt(2)) < 1e-10);
+    assert(neighbors.peers(1).distance_mean_m == 2);
+    assert(neighbors.peers(2).angle_mean_deg == 0);
+    noPeers = thumac_neighbor_stats(result.uwb);
+    assert(noPeers.online_count == 0 && noPeers.seen_count == 0);
     fprintf('THUMAC parser self-test passed.\n');
 end

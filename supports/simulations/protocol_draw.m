@@ -4,24 +4,24 @@ if(mode==1)
     periods = 10;                   % 10个时间周期
     imu_periodic = 10;              % 每个周期的IMU数据量(Bytes)
     uwb_fragments = [68*ones(1,8), 0,0]; % UWB分片数据量
-    
+
     %% 创建堆积条形图数据
     data = [imu_periodic*ones(periods,1), uwb_fragments']; % 组合数据矩阵
-    
+
     %% 绘图
     figure('Position', [100 100 800 400])
     h = bar(1:periods, data, 'stacked', 'BarWidth', 0.8);
-    
+
     %% 图形美化
     % 颜色设置
     colormap([0.2 0.6 0.8; 0.9 0.4 0.1]) % IMU蓝/UWB橙
-    
+
     % 坐标轴标签
     xticks(1:periods)
     xticklabels(arrayfun(@(n)sprintf('%d-%dms',10*(n-1),10*n),1:periods,'Uni',0))
     xlabel('Time Slots')
     ylabel('Data Volume (Bytes)')
-    
+
     % 添加数值标签
     for i = 1:periods
         text(i, 5,  sprintf('IMU\n%dB', imu_periodic),...
@@ -31,13 +31,13 @@ if(mode==1)
                 'HorizontalAlignment','center','Color','w')
         end
     end
-    
+
     % 添加关键注释
     text(4, 90, 'UWB数据分8次发送',...
         'HorizontalAlignment','center','BackgroundColor','w')
     text(9.5, 15, 'IMU独占时段',...
         'HorizontalAlignment','center','BackgroundColor','w')
-    
+
     % 图例和标题
     legend({'IMU Data','UWB Fragment'}, 'Location','northwest')
     title('Communication Frame Structure (100ms Cycle)')
@@ -161,7 +161,7 @@ set(gca, 'XGrid', 'on', 'YGrid', 'off')
 % 扩展横坐标范围并标注115
 xlim([0 115])
 xticks([0:10:100 115])  % 显示关键刻度
-xticklabels([arrayfun(@num2str,0:10:100,'Uni',0) {'115'}]) 
+xticklabels([arrayfun(@num2str,0:10:100,'Uni',0) {'115'}])
 
 %% 数据标签调整
 for i = 1:periods
