@@ -80,6 +80,7 @@
 
 #define ENABLE_IMU_UART_OUTPUT 1
 #define ENABLE_UWB_UART_OUTPUT 1
+#define ENABLE_UART_DIAGNOSTIC_OUTPUT 0
 
 //////////
 
@@ -444,6 +445,7 @@ static void uwb_report_task(void *arg)
         vTaskDelay(1);
     }
 }
+#if ENABLE_UART_DIAGNOSTIC_OUTPUT
 static void thumac_diag_put_u32(uint8_t *dst, uint32_t value)
 {
     dst[0] = (uint8_t)value;
@@ -518,6 +520,7 @@ static void thumac_diag_send(void)
     frame[THUMAC_DIAG_FRAME_SIZE - 1U] = (uint8_t)checksum;
     thuwb_platform_host_port.put(sizeof(frame), frame);
 }
+#endif
 
 static void ota_start_application_ble(void)
 {
@@ -551,7 +554,9 @@ static void uart_cmd_task(void *arg)
 {
     uint8 buf[COMM_PKG_MIN_SIZE << 2];
     uint16 len;
+#if ENABLE_UART_DIAGNOSTIC_OUTPUT
     TickType_t last_diag = xTaskGetTickCount();
+#endif
     (void)arg;
     for (;;) {
         taskENTER_CRITICAL();
@@ -564,10 +569,12 @@ static void uart_cmd_task(void *arg)
         if (cmd_open_flag) cmds_task();
         else parse_comm_package(&uart_ring_buf, rand_rgrsp_comm_put_package);
         if (cmd_ota_requested()) ota_start_application_ble();
+#if ENABLE_UART_DIAGNOSTIC_OUTPUT
         if ((TickType_t)(xTaskGetTickCount() - last_diag) >= pdMS_TO_TICKS(1000)) {
             last_diag = xTaskGetTickCount();
             thumac_diag_send();
         }
+#endif
         vTaskDelay(1);
     }
 }

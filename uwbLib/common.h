@@ -55,7 +55,7 @@
 #define TICK_MAX              1099511627776LL
 #define DEV_ID                3
 #define DEV_NUM								20
-#define LOW_BIT_RATE
+/* Define LOW_BIT_RATE for 850 kbps; the default air data rate is 6.8 Mbps. */
 #define SELECT_MSG_TYPE				REPORT_TO_HUA2
 #define COMM_PKG_MIN_SIZE			48
 #define USE_DMA               1
