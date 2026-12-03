@@ -1,31 +1,42 @@
 function packet = thumac_profile_parse(frame)
-%THUMAC_PROFILE_PARSE Decode the 208-byte experimental timing frame.
+%THUMAC_PROFILE_PARSE Decode v1 wall-span and v2 task CPU timing frames.
 
     frame = uint8(frame(:));
-    if numel(frame) ~= 208 || ...
-            ~isequal(frame(1:4), uint8([235; 144; 204; 0])) || ...
-            frame(205) ~= 57 || frame(206) ~= 1
+    frameLength = numel(frame);
+    if frameLength == 208
+        expectedVersion = 1;
+        wordCount = 50;
+        slotCount = 8;
+    elseif frameLength == 136
+        expectedVersion = 2;
+        wordCount = 32;
+        slotCount = 5;
+    else
+        error('THUMAC:ProfileFrame', 'Invalid timing frame length.');
+    end
+    if ~isequal(frame(1:4), uint8([235; 144; frameLength - 4; 0])) || ...
+            frame(end - 3) ~= 57 || frame(end - 2) ~= 1
         error('THUMAC:ProfileFrame', 'Invalid timing frame.');
     end
-    if frame(208) ~= uint8(mod(sum(double(frame(3:207))), 256))
+    if frame(end) ~= uint8(mod(sum(double(frame(3:end - 1))), 256))
         error('THUMAC:ProfileChecksum', 'Invalid timing checksum.');
     end
 
-    words = zeros(50, 1, 'uint32');
-    for k = 1:50
+    words = zeros(wordCount, 1, 'uint32');
+    for k = 1:wordCount
         first = 5 + 4 * (k - 1);
         bytes = uint32(frame(first:first + 3));
         words(k) = bytes(1) + bitshift(bytes(2), 8) + ...
             bitshift(bytes(3), 16) + bitshift(bytes(4), 24);
     end
-    if words(1) ~= 1
+    if words(1) ~= expectedVersion
         error('THUMAC:ProfileVersion', 'Unsupported timing version %u.', words(1));
     end
     packet.version = words(1);
     packet.uptime_ticks = words(2);
     names = {'uwb_init', 'aoa', 'imu', 'uwb_report', ...
         'uart_cmd', 'uwb_irq', 'timer0', 'timer1'};
-    for k = 1:numel(names)
+    for k = 1:slotCount
         first = 3 + 6 * (k - 1);
         slot.calls = words(first);
         slot.total_cycles = uint64(words(first + 1)) + ...
@@ -35,8 +46,16 @@ function packet = thumac_profile_parse(frame)
         slot.task_switched_calls = words(first + 5);
         packet.(names{k}) = slot;
     end
-    packet.type = frame(205);
-    packet.status = frame(206);
-    packet.sequence = frame(207);
-    packet.crc = frame(208);
+    if slotCount < numel(names)
+        emptySlot = struct('calls', uint32(0), 'total_cycles', uint64(0), ...
+            'min_cycles', uint32(0), 'max_cycles', uint32(0), ...
+            'task_switched_calls', uint32(0));
+        for k = slotCount + 1:numel(names)
+            packet.(names{k}) = emptySlot;
+        end
+    end
+    packet.type = frame(end - 3);
+    packet.status = frame(end - 2);
+    packet.sequence = frame(end - 1);
+    packet.crc = frame(end);
 end

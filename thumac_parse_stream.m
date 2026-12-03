@@ -49,6 +49,9 @@ function result = thumac_parse_stream(raw)
         elseif payloadLength == 204
             frameLength = 208;
             expectedType = 57; % 0x39, timing profile v1
+        elseif payloadLength == 132
+            frameLength = 136;
+            expectedType = 57; % 0x39, task CPU timing v2
         else
             stats.invalid_length = stats.invalid_length + 1;
             stats.discarded_bytes = stats.discarded_bytes + 1;

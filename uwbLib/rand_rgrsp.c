@@ -25,7 +25,6 @@
 #include "rand_rgrsp_comm.h"
 #include "thumac_rtos.h"
 #include "thumac_diag.h"
-#include "thumac_profile.h"
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -703,15 +702,10 @@ stop_using_this_threshold:
     default:
         break;
     }
-    if (event_type == TIMER_CHANNEL0_MATCH || event_type == TIMER_CHANNEL1_MATCH) {
+    if (event_type == TIMER_CHANNEL0_MATCH) {
         uint32_t cycles = DWT->CYCCNT - timer_start_cycles;
-        thumac_profile_record(event_type == TIMER_CHANNEL0_MATCH ?
-                              &thumac_profile.timer0 : &thumac_profile.timer1,
-                              cycles, 0);
-        if (event_type == TIMER_CHANNEL0_MATCH) {
-            if (cycles > thumac_diag.max_timer0_cycles)
-                thumac_diag.max_timer0_cycles = cycles;
-        }
+        if (cycles > thumac_diag.max_timer0_cycles)
+            thumac_diag.max_timer0_cycles = cycles;
     }
 }
 

@@ -307,11 +307,17 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
     end
     if ~isempty(result.profile)
         profile = result.profile(end);
-        fprintf('Task timing since boot (%d snapshots, 64 MHz core cycles):\n', ...
-            numel(result.profile));
-        fprintf('  Span includes other tasks and IRQs; task-switch percentage does not include IRQ-only preemption.\n');
-        names = {'uwb_init', 'aoa', 'imu', 'uwb_report', ...
-            'uart_cmd', 'uwb_irq', 'timer0', 'timer1'};
+        if profile.version == 2
+            fprintf('FreeRTOS task scheduled time since boot (%d snapshots, 64 MHz):\n', ...
+                numel(result.profile));
+            fprintf('  Excludes other tasks; interrupts returning to the same task remain included.\n');
+            names = {'uwb_init', 'aoa', 'imu', 'uwb_report', 'uart_cmd'};
+        else
+            fprintf('Task/IRQ wall-span timing since boot (%d snapshots, 64 MHz):\n', ...
+                numel(result.profile));
+            names = {'uwb_init', 'aoa', 'imu', 'uwb_report', ...
+                'uart_cmd', 'uwb_irq', 'timer0', 'timer1'};
+        end
         for k = 1:numel(names)
             slot = profile.(names{k});
             if slot.calls == 0

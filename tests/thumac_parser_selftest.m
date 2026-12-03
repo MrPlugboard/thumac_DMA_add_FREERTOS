@@ -54,12 +54,19 @@ function thumac_parser_selftest()
     profile(57:60) = uint8([1; 0; 0; 0]); % one call had a task switch
     profile(205:207) = uint8([57; 1; 9]);
     profile(208) = uint8(mod(sum(double(profile(3:207))), 256));
-    raw = [uint8([0; 17; 34]); imu; diag; diag2; profile; damaged; imuAfterWrap; uwb; ...
+    profile2 = zeros(136, 1, 'uint8');
+    profile2(1:4) = uint8([235; 144; 132; 0]);
+    profile2(5:8) = uint8([2; 0; 0; 0]); % task CPU time format
+    profile2(37:40) = uint8([2; 0; 0; 0]); % AoA: two calls
+    profile2(41:44) = uint8([0; 20; 0; 0]); % AoA scheduled total: 5120 cycles
+    profile2(133:135) = uint8([57; 1; 10]);
+    profile2(136) = uint8(mod(sum(double(profile2(3:135))), 256));
+    raw = [uint8([0; 17; 34]); imu; diag; diag2; profile; profile2; damaged; imuAfterWrap; uwb; ...
         uint8([235; 144; 18; 0; 9])];
     result = thumac_parse_stream(raw);
     s = result.stats;
     assert(s.imu_packet_num == 2 && s.uwb_packet_num == 1 && ...
-        s.diag_packet_num == 2 && s.profile_packet_num == 1);
+        s.diag_packet_num == 2 && s.profile_packet_num == 2);
     assert(s.crc_errors == 1 && s.incomplete_tail_bytes == 5);
     assert(s.imu_missing_estimate == 0 && s.imu_large_jumps == 0);
     assert(result.both_streams_present);
@@ -82,12 +89,15 @@ function thumac_parser_selftest()
     assert(result.profile(1).aoa.calls == 2);
     assert(result.profile(1).aoa.total_cycles == 6400);
     assert(result.profile(1).aoa.task_switched_calls == 1);
+    assert(result.profile(2).version == 2 && result.profile(2).sequence == 10);
+    assert(result.profile(2).aoa.total_cycles == 5120);
+    assert(result.profile(2).uwb_irq.calls == 0);
     assert(s.diag_missing_estimate == 0);
     assert(s.profile_missing_estimate == 0);
     assert(numel(result.imu_frame_end_bytes) == 2);
     assert(numel(result.uwb_frame_end_bytes) == 1);
     assert(numel(result.diag_frame_end_bytes) == 2);
-    assert(numel(result.profile_frame_end_bytes) == 1);
+    assert(numel(result.profile_frame_end_bytes) == 2);
 
     uwb31 = uwb;
     uwb31(543) = 31;

@@ -36,15 +36,11 @@
 #include "app_util_platform.h"
 #include <stdint.h>
 
-/* Experimental fea branch: count actual task changes during a measured call. */
-extern volatile uintptr_t thumac_profile_previous_task;
-extern volatile uint32_t thumac_profile_switch_count;
-#define traceTASK_SWITCHED_OUT() \
-    (thumac_profile_previous_task = (uintptr_t)pxCurrentTCB)
-#define traceTASK_SWITCHED_IN() do { \
-    if (thumac_profile_previous_task != (uintptr_t)pxCurrentTCB) \
-        ++thumac_profile_switch_count; \
-} while (0)
+/* Experimental fea branch: accumulate scheduled cycles for the four tasks. */
+void thumac_profile_switch_out(uintptr_t task);
+void thumac_profile_switch_in(uintptr_t task);
+#define traceTASK_SWITCHED_OUT() thumac_profile_switch_out((uintptr_t)pxCurrentTCB)
+#define traceTASK_SWITCHED_IN() thumac_profile_switch_in((uintptr_t)pxCurrentTCB)
 
 /*-----------------------------------------------------------
  * Possible configurations for system timer
