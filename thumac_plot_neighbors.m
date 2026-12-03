@@ -17,23 +17,33 @@ function figureHandle = thumac_plot_neighbors(summary, outputFile)
             'Units', 'normalized', 'HorizontalAlignment', 'center');
     else
         labels = cell(numel(peers), 1);
+        showSwarm = any([peers.swarm_id] ~= 0);
         for k = 1:numel(peers)
             if peers(k).online, state = 'online';
             else, state = 'seen earlier'; end
-            labels{k} = sprintf('swarm %d / ID %d (%s)', ...
-                peers(k).swarm_id, peers(k).dev_id, state);
+            if showSwarm
+                labels{k} = sprintf('swarm %d / ID %d (%s)', ...
+                    peers(k).swarm_id, peers(k).dev_id, state);
+            else
+                labels{k} = sprintf('ID %d (%s)', peers(k).dev_id, state);
+            end
         end
         distanceAxes = axes('Position', [0.22, 0.56, 0.48, 0.36]);
         draw_panel(distanceAxes, peers, labels, false);
         angleAxes = axes('Position', [0.22, 0.10, 0.48, 0.36]);
         draw_panel(angleAxes, peers, labels, true);
         annotation(figureHandle, 'textbox', [0.72, 0.47, 0.26, 0.06], ...
-            'String', 'Dots: samples   pale line: P10-P90   dark line: mean +/- SD', ...
+            'String', 'Dots: samples   pale line: P10-P90   dark line: mean +/- sample SD', ...
             'FitBoxToText', 'off', 'EdgeColor', 'none', 'FontSize', 10);
     end
+    if isempty(summary.latest_device_id)
+        selfLabel = 'self ID unknown';
+    else
+        selfLabel = sprintf('self ID %d', summary.latest_device_id);
+    end
     annotation(figureHandle, 'textbox', [0.22, 0.95, 0.70, 0.04], ...
-        'String', sprintf('THUMAC neighbors: %d online in latest UWB frame, %d seen in capture', ...
-        summary.online_count, summary.seen_count), ...
+        'String', sprintf('THUMAC %s: %d neighbors online, %d seen in capture', ...
+        selfLabel, summary.online_count, summary.seen_count), ...
         'EdgeColor', 'none', 'FontWeight', 'bold', 'FontSize', 13);
     if nargin >= 2 && ~isempty(outputFile)
         saveas(figureHandle, outputFile);
@@ -77,8 +87,8 @@ function draw_panel(ax, peers, labels, isAngle)
             'MarkerSize', 6);
         allValues = [allValues; shown(:); p10; p90; center - sigma; center + sigma];
         rowY = 1 - (k - 0.5) / n;
-        text(ax, 1.03, rowY, sprintf('mean %.2f +/- %.2f %s  n=%d', ...
-            center, sigma, units, peer.sample_count), ...
+        text(ax, 1.03, rowY, sprintf('mean %.2f %s, sample SD %.2f %s, n=%d', ...
+            center, units, sigma, units, peer.sample_count), ...
             'Units', 'normalized', 'VerticalAlignment', 'middle', ...
             'Clipping', 'off', 'FontSize', 9);
     end
