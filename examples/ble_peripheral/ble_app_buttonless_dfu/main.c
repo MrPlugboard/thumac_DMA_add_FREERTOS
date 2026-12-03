@@ -82,6 +82,7 @@
 #define ENABLE_IMU_UART_OUTPUT 1
 #define ENABLE_UWB_UART_OUTPUT 1
 #define ENABLE_UART_DIAGNOSTIC_OUTPUT 0
+#define ENABLE_TASK_TIMING_OUTPUT 1 /* fea: send one 208-byte profile frame per second */
 
 //////////
 
@@ -406,11 +407,13 @@ static void uwb_calc_task(void *arg)
     double azimuth, elevation;
     uint32_t started_cycles, started_switches;
     (void)arg;
+    started_switches = thumac_profile_switch_count;
     started_cycles = DWT->CYCCNT;
     PERFORM_PROTOCOL_SPECIFIED_START(rand_rgrsp,
         (uwb_config.id >= 1 && uwb_config.id <= DEV_NUM) ? uwb_config.id : 1);
     thumac_profile_record(&thumac_profile.uwb_init,
-                          DWT->CYCCNT - started_cycles, 0);
+                          DWT->CYCCNT - started_cycles,
+                          thumac_profile_switch_count != started_switches);
     wdt_init();
     for (;;) {
         if (xQueueReceive(aoa_events, &sample, portMAX_DELAY) != pdTRUE) continue;
@@ -550,6 +553,60 @@ static void thumac_diag_send(void)
 }
 #endif
 
+#if ENABLE_TASK_TIMING_OUTPUT
+static void thumac_profile_put_u32(uint8_t *dst, uint32_t value)
+{
+    dst[0] = (uint8_t)value;
+    dst[1] = (uint8_t)(value >> 8);
+    dst[2] = (uint8_t)(value >> 16);
+    dst[3] = (uint8_t)(value >> 24);
+}
+
+static void thumac_profile_send(void)
+{
+    const thumac_profile_slot_t *slots[THUMAC_PROFILE_SLOT_COUNT] = {
+        &thumac_profile.uwb_init, &thumac_profile.aoa,
+        &thumac_profile.imu, &thumac_profile.uwb_report,
+        &thumac_profile.uart_cmd, &thumac_profile.uwb_irq,
+        &thumac_profile.timer0, &thumac_profile.timer1
+    };
+    uint32_t words[THUMAC_PROFILE_WORD_COUNT];
+    uint8_t frame[THUMAC_PROFILE_FRAME_SIZE];
+    uint32_t i, checksum = 0;
+    static uint8_t sequence;
+
+    /* Interrupts and task switches cannot change a slot during this copy. */
+    taskENTER_CRITICAL();
+    words[0] = THUMAC_PROFILE_VERSION;
+    words[1] = xTaskGetTickCount();
+    for (i = 0; i < THUMAC_PROFILE_SLOT_COUNT; ++i) {
+        uint32_t first = 2U + i * THUMAC_PROFILE_WORDS_PER_SLOT;
+        uint64_t total = slots[i]->total_cycles;
+        words[first] = slots[i]->calls;
+        words[first + 1U] = (uint32_t)total;
+        words[first + 2U] = (uint32_t)(total >> 32);
+        words[first + 3U] = slots[i]->min_cycles;
+        words[first + 4U] = slots[i]->max_cycles;
+        words[first + 5U] = slots[i]->task_switched_calls;
+    }
+    taskEXIT_CRITICAL();
+
+    frame[0] = 0xeb;
+    frame[1] = 0x90;
+    frame[2] = (uint8_t)(THUMAC_PROFILE_FRAME_SIZE - 4U);
+    frame[3] = (uint8_t)((THUMAC_PROFILE_FRAME_SIZE - 4U) >> 8);
+    for (i = 0; i < THUMAC_PROFILE_WORD_COUNT; ++i)
+        thumac_profile_put_u32(&frame[4U + 4U * i], words[i]);
+    frame[THUMAC_PROFILE_FRAME_SIZE - 4U] = THUMAC_PROFILE_TYPE;
+    frame[THUMAC_PROFILE_FRAME_SIZE - 3U] = 1;
+    frame[THUMAC_PROFILE_FRAME_SIZE - 2U] = sequence++;
+    for (i = 2; i < THUMAC_PROFILE_FRAME_SIZE - 1U; ++i)
+        checksum += frame[i];
+    frame[THUMAC_PROFILE_FRAME_SIZE - 1U] = (uint8_t)checksum;
+    thuwb_platform_host_port.put(sizeof(frame), frame);
+}
+#endif
+
 static void ota_start_application_ble(void)
 {
     TickType_t started = xTaskGetTickCount();
@@ -586,6 +643,9 @@ static void uart_cmd_task(void *arg)
 #if ENABLE_UART_DIAGNOSTIC_OUTPUT
     TickType_t last_diag = xTaskGetTickCount();
 #endif
+#if ENABLE_TASK_TIMING_OUTPUT
+    TickType_t last_profile = xTaskGetTickCount();
+#endif
     (void)arg;
     for (;;) {
         started_switches = thumac_profile_switch_count;
@@ -607,6 +667,12 @@ static void uart_cmd_task(void *arg)
         if ((TickType_t)(xTaskGetTickCount() - last_diag) >= pdMS_TO_TICKS(1000)) {
             last_diag = xTaskGetTickCount();
             thumac_diag_send();
+        }
+#endif
+#if ENABLE_TASK_TIMING_OUTPUT
+        if ((TickType_t)(xTaskGetTickCount() - last_profile) >= pdMS_TO_TICKS(1000)) {
+            last_profile = xTaskGetTickCount();
+            thumac_profile_send();
         }
 #endif
         vTaskDelay(1);

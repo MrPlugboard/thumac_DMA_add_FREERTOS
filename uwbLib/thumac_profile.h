@@ -3,7 +3,14 @@
 
 #include <stdint.h>
 
-/* One writer per slot. Read the counters only while the target is halted. */
+/* One writer per slot. The UART snapshot copies all slots in a critical section. */
+#define THUMAC_PROFILE_VERSION        1U
+#define THUMAC_PROFILE_TYPE           0x39U
+#define THUMAC_PROFILE_SLOT_COUNT     8U
+#define THUMAC_PROFILE_WORDS_PER_SLOT 6U
+#define THUMAC_PROFILE_WORD_COUNT     (2U + THUMAC_PROFILE_SLOT_COUNT * THUMAC_PROFILE_WORDS_PER_SLOT)
+#define THUMAC_PROFILE_FRAME_SIZE     (4U + THUMAC_PROFILE_WORD_COUNT * 4U + 4U)
+
 typedef struct {
     volatile uint32_t calls;
     volatile uint64_t total_cycles;

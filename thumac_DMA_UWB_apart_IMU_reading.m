@@ -124,9 +124,9 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
 
     s = result.stats;
     fprintf('\n=== THUMAC UART result ===\n');
-    fprintf('Raw bytes: %d | IMU: %d | UWB: %d | diagnostics: %d\n', ...
+    fprintf('Raw bytes: %d | IMU: %d | UWB: %d | diagnostics: %d | timing: %d\n', ...
         result.raw_byte_count, s.imu_packet_num, s.uwb_packet_num, ...
-        s.diag_packet_num);
+        s.diag_packet_num, s.profile_packet_num);
     fprintf('Checksum errors: %d | Bad length/type: %d/%d | Skipped bytes: %d | Partial tail: %d\n', ...
         s.crc_errors, s.invalid_length, s.invalid_type, ...
         s.discarded_bytes, s.incomplete_tail_bytes);
@@ -139,6 +139,10 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
     if s.diag_packet_num > 0
         fprintf('Diagnostic sequence: estimated missing %d, duplicates %d\n', ...
             s.diag_missing_estimate, s.diag_duplicate_ids);
+    end
+    if s.profile_packet_num > 0
+        fprintf('Timing sequence: estimated missing %d, duplicates %d\n', ...
+            s.profile_missing_estimate, s.profile_duplicate_ids);
     end
     if isempty(result.frequency)
         fprintf('Frequency unavailable: set fileDurationSeconds at the top for old files.\n');
@@ -300,6 +304,31 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
         end
     elseif numel(result.diag) == 1
         fprintf('One diagnostic snapshot captured; use a longer capture for counter differences.\n');
+    end
+    if ~isempty(result.profile)
+        profile = result.profile(end);
+        fprintf('Task timing since boot (%d snapshots, 64 MHz core cycles):\n', ...
+            numel(result.profile));
+        fprintf('  Span includes other tasks and IRQs; task-switch percentage does not include IRQ-only preemption.\n');
+        names = {'uwb_init', 'aoa', 'imu', 'uwb_report', ...
+            'uart_cmd', 'uwb_irq', 'timer0', 'timer1'};
+        for k = 1:numel(names)
+            slot = profile.(names{k});
+            if slot.calls == 0
+                fprintf('  %-11s no samples\n', names{k});
+                continue;
+            end
+            fprintf('  %-11s n=%u, mean %.1f us, min/max %.1f/%.1f us', ...
+                names{k}, slot.calls, ...
+                double(slot.total_cycles) / double(slot.calls) / 64, ...
+                double(slot.min_cycles) / 64, double(slot.max_cycles) / 64);
+            if k <= 5
+                fprintf(', task-switched %.1f%%\n', ...
+                    100 * double(slot.task_switched_calls) / double(slot.calls));
+            else
+                fprintf(' (IRQ)\n');
+            end
+        end
     end
     if result.both_streams_present
         fprintf('Both IMU and UWB frames were decoded. Inspect values and error counters above.\n');

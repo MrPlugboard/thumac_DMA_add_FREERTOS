@@ -7,17 +7,20 @@ function result = thumac_parse_stream(raw)
     raw = uint8(raw(:));
     n = numel(raw);
     stats = struct('imu_packet_num', 0, 'uwb_packet_num', 0, ...
-        'diag_packet_num', 0, ...
+        'diag_packet_num', 0, 'profile_packet_num', 0, ...
         'imu_msg_id', [], 'uwb_msg_id', [], 'diag_msg_id', [], ...
+        'profile_msg_id', [], ...
         'crc_errors', 0, ...
         'invalid_length', 0, 'invalid_type', 0, ...
         'discarded_bytes', 0, 'incomplete_tail_bytes', 0);
     imu = cell(0, 1);
     uwb = cell(0, 1);
     diag = cell(0, 1);
+    profile = cell(0, 1);
     imuFrameEndBytes = zeros(0, 1);
     uwbFrameEndBytes = zeros(0, 1);
     diagFrameEndBytes = zeros(0, 1);
+    profileFrameEndBytes = zeros(0, 1);
     pos = 1;
     while pos <= n
         if pos + 1 > n || raw(pos) ~= 235 || raw(pos + 1) ~= 144
@@ -43,6 +46,9 @@ function result = thumac_parse_stream(raw)
         elseif payloadLength == 120
             frameLength = 124;
             expectedType = 56; % 0x38, diagnostics v2
+        elseif payloadLength == 204
+            frameLength = 208;
+            expectedType = 57; % 0x39, timing profile v1
         else
             stats.invalid_length = stats.invalid_length + 1;
             stats.discarded_bytes = stats.discarded_bytes + 1;
@@ -77,12 +83,18 @@ function result = thumac_parse_stream(raw)
             [stats, packet] = UWB_parse(frame, stats);
             uwb{end + 1, 1} = packet;
             uwbFrameEndBytes(end + 1, 1) = pos + frameLength - 1;
-        else
+        elseif payloadLength == 88 || payloadLength == 120
             packet = thumac_diag_parse(frame);
             stats.diag_packet_num = stats.diag_packet_num + 1;
             stats.diag_msg_id(end + 1, 1) = double(packet.sequence);
             diag{end + 1, 1} = packet;
             diagFrameEndBytes(end + 1, 1) = pos + frameLength - 1;
+        else
+            packet = thumac_profile_parse(frame);
+            stats.profile_packet_num = stats.profile_packet_num + 1;
+            stats.profile_msg_id(end + 1, 1) = double(packet.sequence);
+            profile{end + 1, 1} = packet;
+            profileFrameEndBytes(end + 1, 1) = pos + frameLength - 1;
         end
         pos = pos + frameLength;
     end
@@ -93,12 +105,16 @@ function result = thumac_parse_stream(raw)
     else, result.uwb = vertcat(uwb{:}); end
     if isempty(diag), result.diag = struct([]);
     else, result.diag = vertcat(diag{:}); end
+    if isempty(profile), result.profile = struct([]);
+    else, result.profile = vertcat(profile{:}); end
     [stats.imu_missing_estimate, stats.imu_duplicate_ids, stats.imu_large_jumps] = ...
         sequence_stats(stats.imu_msg_id, 256);
     [stats.uwb_missing_estimate, stats.uwb_duplicate_ids, stats.uwb_large_jumps] = ...
         sequence_stats(stats.uwb_msg_id, 32);
     [stats.diag_missing_estimate, stats.diag_duplicate_ids, stats.diag_large_jumps] = ...
         sequence_stats(stats.diag_msg_id, 256);
+    [stats.profile_missing_estimate, stats.profile_duplicate_ids, stats.profile_large_jumps] = ...
+        sequence_stats(stats.profile_msg_id, 256);
     uwbIds = double(stats.uwb_msg_id(:));
     stats.uwb_reset_candidates = sum(uwbIds(2:end) == 1 & ...
         uwbIds(1:end - 1) ~= 0);
@@ -107,6 +123,7 @@ function result = thumac_parse_stream(raw)
     result.imu_frame_end_bytes = imuFrameEndBytes;
     result.uwb_frame_end_bytes = uwbFrameEndBytes;
     result.diag_frame_end_bytes = diagFrameEndBytes;
+    result.profile_frame_end_bytes = profileFrameEndBytes;
     result.both_streams_present = stats.imu_packet_num > 0 && stats.uwb_packet_num > 0;
 end
 
