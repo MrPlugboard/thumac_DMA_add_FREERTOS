@@ -56,6 +56,7 @@
 #include "rand_rgrsp_aoa_meas.h"
 #include "thumac_rtos.h"
 #include "thumac_diag.h"
+#include "thumac_profile.h"
 #include "rand_rgrsp_comm.h"
 #include "rand_rg.h"
 #include "uwb_report.h"
@@ -337,6 +338,9 @@ static SemaphoreHandle_t imu_tick;
 volatile uint32_t uwb_event_overflow;
 volatile uint32_t aoa_event_overflow;
 thumac_diag_counters_t thumac_diag;
+thumac_profile_t thumac_profile;
+volatile uintptr_t thumac_profile_previous_task;
+volatile uint32_t thumac_profile_switch_count;
 void thumac_aoa_submit(const aoa_event_t *sample)
 {
     if (!aoa_events) return;
@@ -351,6 +355,7 @@ void thumac_aoa_submit(const aoa_event_t *sample)
 }
 static void uwb_irq_from_isr(void)
 {
+    uint32_t started_cycles = DWT->CYCCNT;
     thumac_diag.chip_irq_events++;
     /* TX completion must program the next UWB deadline before leaving IRQ. */
     while (thuwb_platform_chip_event_port.get_event_status &&
@@ -358,6 +363,8 @@ static void uwb_irq_from_isr(void)
         thumac_diag.chip_service_calls++;
         thuwb_chip.isr();
     }
+    thumac_profile_record(&thumac_profile.uwb_irq,
+                          DWT->CYCCNT - started_cycles, 0);
 }
 
 
@@ -397,38 +404,56 @@ static void uwb_calc_task(void *arg)
 {
     aoa_event_t sample;
     double azimuth, elevation;
+    uint32_t started_cycles, started_switches;
     (void)arg;
+    started_cycles = DWT->CYCCNT;
     PERFORM_PROTOCOL_SPECIFIED_START(rand_rgrsp,
         (uwb_config.id >= 1 && uwb_config.id <= DEV_NUM) ? uwb_config.id : 1);
+    thumac_profile_record(&thumac_profile.uwb_init,
+                          DWT->CYCCNT - started_cycles, 0);
     wdt_init();
     for (;;) {
         if (xQueueReceive(aoa_events, &sample, portMAX_DELAY) != pdTRUE) continue;
         if (cmd_ota_requested()) vTaskSuspend(NULL);
+        started_switches = thumac_profile_switch_count;
+        started_cycles = DWT->CYCCNT;
         if (rand_rgrsp_aoa_from_samples(sample.pdoa1, sample.pdoa2,
                                         &azimuth, &elevation) == 0) {
             azimuth = rand_rgrsp_remap_azimuth(azimuth, (void *)&uwb_config);
             uwb_report_fillin_aoa(SELECT_MSG_TYPE, sample.self_id, sample.peer_id,
                                   (int16_t)azimuth, (int16_t)elevation);
         }
+        thumac_profile_record(&thumac_profile.aoa,
+                              DWT->CYCCNT - started_cycles,
+                              thumac_profile_switch_count != started_switches);
     }
 }
 static void imu_task(void *arg)
 {
+    uint32_t started_cycles, started_switches;
     (void)arg;
     IMU_TIMER_START();
     for (;;) {
         if (xSemaphoreTake(imu_tick, portMAX_DELAY) == pdTRUE) {
             if (cmd_ota_requested()) vTaskSuspend(NULL);
+            started_switches = thumac_profile_switch_count;
+            started_cycles = DWT->CYCCNT;
             get_imu_data(thuwb_platform_host_port.put);
+            thumac_profile_record(&thumac_profile.imu,
+                                  DWT->CYCCNT - started_cycles,
+                                  thumac_profile_switch_count != started_switches);
         }
     }
 }
 static void uwb_report_task(void *arg)
 {
+    uint32_t started_cycles, started_switches;
     (void)arg;
     for (;;) {
         if (cmd_ota_requested()) vTaskSuspend(NULL);
         if (uwb_report_check_ready()) {
+            started_switches = thumac_profile_switch_count;
+            started_cycles = DWT->CYCCNT;
             thumac_diag.report_calls++;
 #ifndef USE_BLE
             uwb_report_fillin_remains_and_send(SELECT_MSG_TYPE,
@@ -441,6 +466,9 @@ static void uwb_report_task(void *arg)
             if (uwb_config.pose_static)
                 rand_rgrsp_comm_put_package(RAND_RGRSP_COMM_BROADCAST_DEVID,
                     sizeof(Msg2DPoseReport), (uint8 *)genenrate_and_get_pose_report_msg());
+            thumac_profile_record(&thumac_profile.uwb_report,
+                                  DWT->CYCCNT - started_cycles,
+                                  thumac_profile_switch_count != started_switches);
         }
         vTaskDelay(1);
     }
@@ -554,11 +582,14 @@ static void uart_cmd_task(void *arg)
 {
     uint8 buf[COMM_PKG_MIN_SIZE << 2];
     uint16 len;
+    uint32_t started_cycles, started_switches;
 #if ENABLE_UART_DIAGNOSTIC_OUTPUT
     TickType_t last_diag = xTaskGetTickCount();
 #endif
     (void)arg;
     for (;;) {
+        started_switches = thumac_profile_switch_count;
+        started_cycles = DWT->CYCCNT;
         taskENTER_CRITICAL();
         len = ring_buf_len(&rand_rgrsp_comm_dout_ringbuffer);
         if (len > sizeof(buf)) len = sizeof(buf);
@@ -569,6 +600,9 @@ static void uart_cmd_task(void *arg)
         if (cmd_open_flag) cmds_task();
         else parse_comm_package(&uart_ring_buf, rand_rgrsp_comm_put_package);
         if (cmd_ota_requested()) ota_start_application_ble();
+        thumac_profile_record(&thumac_profile.uart_cmd,
+                              DWT->CYCCNT - started_cycles,
+                              thumac_profile_switch_count != started_switches);
 #if ENABLE_UART_DIAGNOSTIC_OUTPUT
         if ((TickType_t)(xTaskGetTickCount() - last_diag) >= pdMS_TO_TICKS(1000)) {
             last_diag = xTaskGetTickCount();

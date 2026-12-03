@@ -34,6 +34,17 @@
 #include "nrf_soc.h"
 #endif
 #include "app_util_platform.h"
+#include <stdint.h>
+
+/* Experimental fea branch: count actual task changes during a measured call. */
+extern volatile uintptr_t thumac_profile_previous_task;
+extern volatile uint32_t thumac_profile_switch_count;
+#define traceTASK_SWITCHED_OUT() \
+    (thumac_profile_previous_task = (uintptr_t)pxCurrentTCB)
+#define traceTASK_SWITCHED_IN() do { \
+    if (thumac_profile_previous_task != (uintptr_t)pxCurrentTCB) \
+        ++thumac_profile_switch_count; \
+} while (0)
 
 /*-----------------------------------------------------------
  * Possible configurations for system timer
