@@ -16,7 +16,7 @@
 当前固件默认不发送诊断帧；如需诊断数据，将
 `examples/ble_peripheral/ble_app_buttonless_dfu/main.c` 中的
 `ENABLE_UART_DIAGNOSTIC_OUTPUT` 改为 `1` 并重新编译烧录。
-`fea` 实验分支另有默认开启的 `0x39` 任务计时帧，可由同一 MATLAB 入口解析；
+`fea/freertos-task-timing` 实验分支另有默认开启的 `0x39` 任务计时帧，可由同一 MATLAB 入口解析；
 程序采集结束后用首末累计快照的差值计算本次窗口的加权平均；
 测量范围和局限见 `TIMING_INVESTIGATION.md`。
 
