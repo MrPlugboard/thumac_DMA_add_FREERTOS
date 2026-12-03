@@ -4,10 +4,13 @@
 // #include "port_fs.h"
 #include "user_ble_api.h"
 #include "thuwb_platform.h"
+#include "app_util_platform.h"
+#include "FreeRTOS.h"
+#include "task.h"
 
 
 // Main consumes this ring; UART/TIMER interrupts only append complete DMA spans.
-uint8_t cmds_buff[2048];
+uint8_t cmds_buff[4096];
 ring_buf_t uart_ring_buf;
 static volatile uint8_t ota_requested;
 uint8_t software[60] = "SOFTWARE VERSION a-t-nRF52840-000.01.04-dev-bi303\r\n";
@@ -574,112 +577,123 @@ void cmds_init(void)
 	b_cmd_init(cmds, send_one_byte_to_host);
 }
 
+static bool uart_rx_pop(ring_buf_t *ring, uint8_t *ch, uint32_t *epoch)
+{
+    uint8_t nested;
+    bool got;
+    app_util_critical_region_enter(&nested);
+    *epoch = uart_rx_gap_epoch;
+    got = ring_buf_get(ring, ch, 1) == 1;
+    app_util_critical_region_exit(nested);
+    return got;
+}
+
 void cmds_task(void)
 {
-	while(ring_buf_len(&uart_ring_buf) != 0)
-	{
-		uint8_t ch;
-		ring_buf_get(&uart_ring_buf,&ch,1); // TODO : Is this ring buffer correct - WM, 20230911.
-		b_cmd_parse_char(ch);
-		if (ota_requested) break;
-	}
-}
-
-// Parser under transp-trans mode, bytes recv by UART pass to this parser when cmd parser closed - WM, 20230912.
-uint8_t parse_comm_package( ring_buf_t* ring_buf_ptr, void ( *cb )( uint8_t, uint8_t, uint8_t* ) )
-{
-    static enum { HEAD1, HEAD2, LEN1, LEN2, BODY } state = HEAD1;   // Waiting for 0xeb - WM, 20230911.
-    static uint8_t crc = 0;
-    static uint16_t len = 0;
-    static uint8_t buf[ COMM_PKG_MIN_SIZE << 1 ];  // TODO : limited UART input package length - WM, 20230911.
-    static uint8_t load_cnt = 0;
-		
-		uint8_t ch_buf[ COMM_PKG_MIN_SIZE ];
-		uint8_t last_proc_ch = 0;
-		uint8_t proc_flag = 0;
-    while( ring_buf_len( &uart_ring_buf ) >= COMM_PKG_MIN_SIZE )
+    static uint32_t last_epoch;
+    uint8_t ch;
+    uint32_t epoch;
+    while (uart_rx_pop(&uart_ring_buf, &ch, &epoch))
     {
-        uint8_t i;
-				proc_flag = 1;
-        ring_buf_get( &uart_ring_buf, ch_buf, COMM_PKG_MIN_SIZE );
-
-				for( i = 0; i < COMM_PKG_MIN_SIZE; i++ )
-				{
-					uint8_t ch = ch_buf[ i ];
-					last_proc_ch = ch;
-					switch( state )
-					{
-					case HEAD1:
-							if( ch == 0xeb )
-							{
-									crc = 0;
-									len = 0;
-									state = HEAD2;
-									load_cnt = 0;
-                                    buf[ 0 ] = ch;  // The whole package would be transmitted, including head and length - WM, 20230913.
-							}
-							break;
-					case HEAD2:
-							if( ch == 0x90 )
-							{
-									state = LEN1;
-                                    buf[ 1 ] = ch;
-							}
-							else
-							{
-									state = HEAD1;
-							}
-							break;
-					case LEN1:
-							{
-									crc += ch;
-									len += ch;
-									state = LEN2;
-                                    buf[ 2 ] = ch;
-							}
-							break;
-					case LEN2:
-							{
-									crc += ch;
-									len += ( ch << 8 );
-									state = BODY;
-                                    buf[ 3 ] = ch;
-							}
-							break;
-					case BODY:
-							{
-									load_cnt++;
-									if( load_cnt == len )
-									{
-											buf[ load_cnt + 3 ] = ch;
-										
-											if( crc == ch )
-											{
-													cb( buf[4], len + 4, buf ); // Just perform transparent transmission - WM, 20230912.
-													state = HEAD1;
-											}
-											else
-											{
-													state = HEAD1;
-											}
-									}
-									else
-									{
-											crc += ch;
-											buf[ load_cnt + 3 ] = ch;
-									}
-							}
-							break;
-					default:
-							break;
-					}
+        if (epoch != last_epoch)
+        {
+            b_cmd_reset();
+            last_epoch = epoch;
         }
+        b_cmd_parse_char(ch);
+        if (ota_requested || !cmd_open_flag) break;
     }
-		
-		if( proc_flag )
-		{
-			last_proc_ch = 0;
-		}
-		return 0;
 }
 
+#define COMM_RX_FRAME_MAX (COMM_PKG_MIN_SIZE << 1)
+#define COMM_RX_TIMEOUT_MS 120U
+static uint8_t comm_rx_buf[COMM_RX_FRAME_MAX];
+static uint16_t comm_rx_used;
+static TickType_t comm_rx_started;
+
+static void comm_rx_discard_first(TickType_t now)
+{
+    --comm_rx_used;
+    memmove(comm_rx_buf, comm_rx_buf + 1, comm_rx_used);
+    comm_rx_started = now;
+}
+
+static void comm_rx_parse_pending(TickType_t now,
+                                  void (*cb)(uint8_t, uint8_t, uint8_t *))
+{
+    while (comm_rx_used)
+    {
+        uint16_t payload_and_crc;
+        uint16_t total;
+        uint16_t i;
+        uint8_t crc;
+
+        if (comm_rx_buf[0] != 0xeb)
+        {
+            comm_rx_discard_first(now);
+            continue;
+        }
+        if (comm_rx_used < 2) break;
+        if (comm_rx_buf[1] != 0x90)
+        {
+            comm_rx_discard_first(now);
+            continue;
+        }
+        if (comm_rx_used < 4) goto incomplete;
+
+        payload_and_crc = (uint16_t)comm_rx_buf[2] |
+                          ((uint16_t)comm_rx_buf[3] << 8);
+        total = payload_and_crc + 4U;
+        if (payload_and_crc < 2U || total > COMM_RX_FRAME_MAX)
+        {
+            comm_rx_discard_first(now);
+            continue;
+        }
+        if (comm_rx_used < total) goto incomplete;
+
+        crc = (uint8_t)(comm_rx_buf[2] + comm_rx_buf[3]);
+        for (i = 4; i < total - 1U; ++i) crc += comm_rx_buf[i];
+        if (crc == comm_rx_buf[total - 1U])
+        {
+            cb(comm_rx_buf[4], (uint8_t)total, comm_rx_buf);
+            comm_rx_used -= total;
+            memmove(comm_rx_buf, comm_rx_buf + total, comm_rx_used);
+            comm_rx_started = now;
+        }
+        else
+        {
+            comm_rx_discard_first(now);
+        }
+        continue;
+
+incomplete:
+        if ((TickType_t)(now - comm_rx_started) < pdMS_TO_TICKS(COMM_RX_TIMEOUT_MS))
+            break;
+        comm_rx_discard_first(now);
+    }
+}
+
+// Consume complete protocol frames; an invalid candidate advances one byte.
+uint8_t parse_comm_package(ring_buf_t *ring_buf_ptr,
+                           void (*cb)(uint8_t, uint8_t, uint8_t *))
+{
+    static uint32_t last_epoch;
+    uint8_t ch;
+    uint32_t epoch;
+    TickType_t now = xTaskGetTickCount();
+
+    if (!ring_buf_ptr || !cb) return 0;
+    while (uart_rx_pop(ring_buf_ptr, &ch, &epoch))
+    {
+        if (epoch != last_epoch)
+        {
+            comm_rx_used = 0;
+            last_epoch = epoch;
+        }
+        if (comm_rx_used == 0) comm_rx_started = now;
+        comm_rx_buf[comm_rx_used++] = ch;
+        comm_rx_parse_pending(now, cb);
+    }
+    comm_rx_parse_pending(now, cb);
+    return 0;
+}

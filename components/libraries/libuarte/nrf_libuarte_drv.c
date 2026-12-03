@@ -424,6 +424,8 @@ ret_code_t nrf_libuarte_drv_init(const nrf_libuarte_drv_t * const p_libuarte,
     p_libuarte->ctrl_blk->p_tx = NULL;
     p_libuarte->ctrl_blk->context = context;
     p_libuarte->ctrl_blk->rts_pin = RTS_PIN_DISABLED;
+    p_libuarte->ctrl_blk->rx_poll_mode = p_config->rx_poll_mode;
+    p_libuarte->ctrl_blk->rx_cut_pending = false;
 
     m_libuarte_instance[p_libuarte->uarte == NRF_UARTE0 ? 0 : 1] = p_libuarte;
 
@@ -688,6 +690,27 @@ void nrf_libuarte_drv_rx_stop(const nrf_libuarte_drv_t * const p_libuarte)
     nrf_uarte_task_trigger(p_libuarte->uarte, NRF_UARTE_TASK_STOPRX);
 }
 
+ret_code_t nrf_libuarte_drv_rx_cut(const nrf_libuarte_drv_t * const p_libuarte)
+{
+    nrf_libuarte_drv_ctrl_blk_t * cb = p_libuarte->ctrl_blk;
+
+    if (!cb->rx_poll_mode || !cb->enabled)
+    {
+        return NRF_ERROR_INVALID_STATE;
+    }
+    /* ENDRX can also occur naturally when a buffer fills. Never issue a
+     * second STOPRX until that completion has been processed. */
+    if (cb->rx_cut_pending || cb->p_cur_rx == NULL || cb->p_next_rx == NULL ||
+        nrf_uarte_event_check(p_libuarte->uarte, NRF_UARTE_EVENT_ENDRX))
+    {
+        return NRF_ERROR_BUSY;
+    }
+
+    cb->rx_cut_pending = true;
+    nrf_uarte_task_trigger(p_libuarte->uarte, NRF_UARTE_TASK_STOPRX);
+    return NRF_SUCCESS;
+}
+
 void nrf_libuarte_drv_rts_clear(const nrf_libuarte_drv_t * const p_libuarte)
 {
     if (LIBUARTE_DRV_WITH_HWFC && (p_libuarte->ctrl_blk->rts_pin != RTS_PIN_DISABLED))
@@ -731,6 +754,46 @@ static void irq_handler(const nrf_libuarte_drv_t * const p_libuarte)
     if (nrf_uarte_event_check(p_libuarte->uarte, NRF_UARTE_EVENT_ENDRX))
     {
         nrf_uarte_event_clear(p_libuarte->uarte, NRF_UARTE_EVENT_ENDRX);
+
+        if (p_libuarte->ctrl_blk->rx_poll_mode)
+        {
+            nrf_libuarte_drv_ctrl_blk_t * cb = p_libuarte->ctrl_blk;
+            uint8_t * completed = cb->p_cur_rx;
+            size_t amount = nrf_uarte_rx_amount_get(p_libuarte->uarte);
+
+            /* ENDRX is the DMA ownership boundary. The PPI link has already
+             * started the preloaded buffer, even when STOPRX ended a partial
+             * transfer. RXDRDY/TIMER3 counts are deliberately not used as a
+             * RAM write position. */
+            cb->p_cur_rx = cb->p_next_rx;
+            cb->p_next_rx = cb->p_next_next_rx;
+            cb->p_next_next_rx = NULL;
+            if (cb->p_next_rx)
+            {
+                nrf_uarte_rx_buffer_set(p_libuarte->uarte,
+                                        cb->p_next_rx, cb->chunk_size);
+            }
+            cb->rx_cut_pending = false;
+
+            if (completed && cb->p_cur_rx && amount <= cb->chunk_size)
+            {
+                nrf_libuarte_drv_evt_t evt = {
+                    .type = NRF_LIBUARTE_DRV_EVT_RX_DATA,
+                    .data.rxtx = { .p_data = completed, .length = amount }
+                };
+                cb->evt_handler(cb->context, &evt);
+            }
+            else
+            {
+                nrf_libuarte_drv_evt_t evt = {
+                    .type = NRF_LIBUARTE_DRV_EVT_OVERRUN_ERROR,
+                    .data.overrun_err = { .overrun_length = (uint32_t)amount }
+                };
+                cb->evt_handler(cb->context, &evt);
+            }
+        }
+        else
+        {
 
         uint32_t endrx_byte_cnt = nrfx_timer_capture_get(&p_libuarte->timer, NRF_TIMER_CC_CHANNEL0);
         uint32_t stop_byte_cnt  = nrfx_timer_capture_get(&p_libuarte->timer, NRF_TIMER_CC_CHANNEL1);
@@ -794,6 +857,7 @@ static void irq_handler(const nrf_libuarte_drv_t * const p_libuarte)
                 p_libuarte->ctrl_blk->p_cur_rx  = p_libuarte->ctrl_blk->p_next_rx;
                 p_libuarte->ctrl_blk->p_next_rx = NULL;
             }
+        }
         }
     }
 

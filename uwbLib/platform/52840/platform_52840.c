@@ -11,7 +11,7 @@
 #include "ble_conn_state.h"
 #include "nrf_pwr_mgmt.h"
 #include "nrf_drv_clock.h"
-#include "nrf_libuarte_async.h"
+#include "nrf_libuarte_drv.h"
 #include "nrf_power.h"
 #include "nrf_log.h"
 #include "nrf_log_ctrl.h"
@@ -301,15 +301,19 @@ thuwb_platform_ret_code_t platform_52840_init_chip_event_port( ptr_thuwb_platfor
     return THUWB_PLTFRM_SUCCESS;
 }
 
-// libUARTE owns UARTE0, TIMER3 (RX byte counter) and TIMER4 (2 ms idle timer).
-// ENDRX starts the next EasyDMA buffer through PPI; RXDRDY restarts TIMER4.
-#define UART_RX_DMA_SIZE 128U
-NRF_LIBUARTE_ASYNC_DEFINE(host_uart, 0, 3,
-                         NRF_LIBUARTE_PERIPHERAL_NOT_USED, 4,
-                         UART_RX_DMA_SIZE, 4);
+// TIMER3 counts RXDRDY without interrupts; ENDRX is the RAM ownership boundary.
+#define UART_RX_DMA_SIZE 2048U
+#define UART_RX_DMA_COUNT 4U
+NRF_LIBUARTE_DRV_DEFINE(host_uart, 0, 3);
+static uint8_t uart_rx_dma[UART_RX_DMA_COUNT][UART_RX_DMA_SIZE];
+static uint8_t uart_rx_dma_used[UART_RX_DMA_COUNT];
+static uint8_t uart_rx_needs_buffer;
+static uint32_t uart_rx_last_pin_count;
+volatile uint32_t uart_rx_gap_epoch;
 static volatile uint32_t uart_rx_dropped_bytes;
 static volatile uint32_t uart_rx_errors;
 static volatile uint32_t uart_rx_overrun_bytes;
+static volatile uint8_t uart_rx_restart_needed;
 
 #define UART_TX_RING_SIZE       4096U
 #define UART_TX_FRAME_COUNT       64U
@@ -364,7 +368,7 @@ static void uart_tx_start_next(void)
         uart_tx_dma_buf[i] = uart_tx_ring[pos];
         pos = (uint16_t)((pos + 1U) % UART_TX_RING_SIZE);
     }
-    err = nrf_libuarte_async_tx(&host_uart, uart_tx_dma_buf, len);
+    err = nrf_libuarte_drv_tx(&host_uart, uart_tx_dma_buf, len);
     if (err != NRF_SUCCESS)
     {
         app_util_critical_region_enter(&nested);
@@ -449,34 +453,99 @@ static uint8_t platform_52840_host_port_tx_idle(void)
     return idle;
 }
 
-static void platform_52840_uart_event_handler(void *p_context, nrf_libuarte_async_evt_t *p_evt)
+static uint8_t *uart_rx_alloc_buffer(void)
+{
+    uint32_t i;
+    for (i = 0; i < UART_RX_DMA_COUNT; ++i)
+    {
+        if (!uart_rx_dma_used[i])
+        {
+            uart_rx_dma_used[i] = 1;
+            return uart_rx_dma[i];
+        }
+    }
+    return NULL;
+}
+
+static void uart_rx_free_buffer(uint8_t *buffer)
+{
+    uint32_t i;
+    for (i = 0; i < UART_RX_DMA_COUNT; ++i)
+    {
+        if (buffer == uart_rx_dma[i])
+        {
+            uart_rx_dma_used[i] = 0;
+            return;
+        }
+    }
+    uart_rx_errors++;
+}
+
+static void uart_rx_provide_buffer(void)
+{
+    uint8_t *buffer = uart_rx_alloc_buffer();
+    if (buffer)
+    {
+        nrf_libuarte_drv_rx_buf_rsp(&host_uart, buffer, UART_RX_DMA_SIZE);
+        uart_rx_needs_buffer = 0;
+    }
+    else
+    {
+        uart_rx_needs_buffer = 1;
+    }
+}
+
+static void platform_52840_uart_event_handler(void *p_context, nrf_libuarte_drv_evt_t *p_evt)
 {
     (void)p_context;
     switch (p_evt->type)
     {
-        case NRF_LIBUARTE_ASYNC_EVT_RX_DATA:
+        case NRF_LIBUARTE_DRV_EVT_RX_BUF_REQ:
+            uart_rx_provide_buffer();
+            break;
+        case NRF_LIBUARTE_DRV_EVT_RX_DATA:
         {
             uint8_t nested;
             uint32_t written;
-
-            // Both TIMER4 (idle) and UARTE0 (full buffer) deliver RX data.
-            // Serialize their writes and return the DMA memory only after copying it.
-            app_util_critical_region_enter(&nested);
-            written = ring_buf_put(&uart_ring_buf, p_evt->data.rxtx.p_data,
-                                   p_evt->data.rxtx.length);
-            uart_rx_dropped_bytes += p_evt->data.rxtx.length - written;
-            app_util_critical_region_exit(nested);
-            nrf_libuarte_async_rx_free(&host_uart, p_evt->data.rxtx.p_data,
-                                       p_evt->data.rxtx.length);
+            if (uart_rx_restart_needed)
+            {
+                uart_rx_dropped_bytes += p_evt->data.rxtx.length;
+            }
+            else if (p_evt->data.rxtx.length)
+            {
+                app_util_critical_region_enter(&nested);
+                if (ring_buf_free_space(&uart_ring_buf) >= p_evt->data.rxtx.length)
+                {
+                    written = ring_buf_put(&uart_ring_buf, p_evt->data.rxtx.p_data,
+                                           p_evt->data.rxtx.length);
+                    uart_rx_dropped_bytes += p_evt->data.rxtx.length - written;
+                }
+                else
+                {
+                    // A gap invalidates any partial packet already in the ring.
+                    uart_rx_dropped_bytes += p_evt->data.rxtx.length + ring_buf_len(&uart_ring_buf);
+                    ring_buf_clr(&uart_ring_buf);
+                    uart_rx_gap_epoch++;
+                }
+                app_util_critical_region_exit(nested);
+            }
+            uart_rx_free_buffer(p_evt->data.rxtx.p_data);
+            if (uart_rx_needs_buffer) uart_rx_provide_buffer();
             break;
         }
-        case NRF_LIBUARTE_ASYNC_EVT_ERROR:
+        case NRF_LIBUARTE_DRV_EVT_ERROR:
             uart_rx_errors++;
+            ring_buf_clr(&uart_ring_buf);
+            uart_rx_gap_epoch++;
+            uart_rx_restart_needed = 1;
             break;
-        case NRF_LIBUARTE_ASYNC_EVT_OVERRUN_ERROR:
+        case NRF_LIBUARTE_DRV_EVT_OVERRUN_ERROR:
             uart_rx_overrun_bytes += p_evt->data.overrun_err.overrun_length;
+            ring_buf_clr(&uart_ring_buf);
+            uart_rx_gap_epoch++;
+            uart_rx_restart_needed = 1;
             break;
-        case NRF_LIBUARTE_ASYNC_EVT_TX_DONE:
+        case NRF_LIBUARTE_DRV_EVT_TX_DONE:
             uart_tx_complete();
             break;
         default:
@@ -486,8 +555,58 @@ static void platform_52840_uart_event_handler(void *p_context, nrf_libuarte_asyn
 
 static void platform_52840_host_port_get( uint32_t len )
 {
-    // RX is continuously armed by libUARTE, independent of packet length.
+    uint32_t pin_count;
+    uint8_t nested;
     (void)len;
+
+    if (uart_rx_restart_needed)
+    {
+        uint8_t *first_buffer;
+        nrf_libuarte_drv_config_t uart_cfg = {
+            .rx_pin = RX_PIN_NUMBER,
+            .tx_pin = TX_PIN_NUMBER,
+            .cts_pin = CTS_PIN_NUMBER,
+            .rts_pin = RTS_PIN_NUMBER,
+            .hwfc = NRF_UARTE_HWFC_DISABLED,
+            .parity = NRF_UARTE_PARITY_EXCLUDED,
+            .baudrate = NRF_UARTE_BAUDRATE_460800,
+            .pullup_rx = false,
+            .irq_priority = APP_IRQ_PRIORITY_LOW_MID,
+            .rx_poll_mode = true,
+        };
+
+        nrf_libuarte_drv_uninit(&host_uart);
+        memset(uart_rx_dma_used, 0, sizeof(uart_rx_dma_used));
+        uart_rx_needs_buffer = 0;
+        uart_rx_last_pin_count = 0;
+        uart_rx_restart_needed = 0;
+        uart_tx_busy = 0;
+        if (nrf_libuarte_drv_init(&host_uart, &uart_cfg,
+                                 platform_52840_uart_event_handler, NULL) == NRF_SUCCESS)
+        {
+            first_buffer = uart_rx_alloc_buffer();
+            if (first_buffer)
+                (void)nrf_libuarte_drv_rx_start(&host_uart, first_buffer,
+                                                UART_RX_DMA_SIZE, false);
+        }
+        if (!host_uart.ctrl_blk->p_cur_rx)
+            uart_rx_restart_needed = 1;
+        if (host_uart.ctrl_blk->enabled && !uart_tx_busy)
+            uart_tx_start_next();
+        return;
+    }
+
+    // TIMER3 only tells us that a byte reached RXD. It is not a DMA write
+    // pointer. Cutting the buffer produces ENDRX, whose AMOUNT is definitive.
+    app_util_critical_region_enter(&nested);
+    nrf_timer_task_trigger(host_uart.timer.p_reg, NRF_TIMER_TASK_CAPTURE3);
+    pin_count = host_uart.timer.p_reg->CC[3];
+    if (pin_count != uart_rx_last_pin_count)
+    {
+        if (nrf_libuarte_drv_rx_cut(&host_uart) == NRF_SUCCESS)
+            uart_rx_last_pin_count = pin_count;
+    }
+    app_util_critical_region_exit(nested);
 }
 
 static void platform_52840_host_port_put( uint32_t len, uint8* buf )
@@ -503,25 +622,29 @@ static void platform_52840_host_port_abort()
 
 static thuwb_platform_ret_code_t platform_52840_init_host_port( ptr_thuwb_platform_host_port_t p )
 {
-    nrf_libuarte_async_config_t uart_cfg = {
+    nrf_libuarte_drv_config_t uart_cfg = {
         .rx_pin = RX_PIN_NUMBER,
         .tx_pin = TX_PIN_NUMBER,
         .cts_pin = CTS_PIN_NUMBER,
         .rts_pin = RTS_PIN_NUMBER,
-        .timeout_us = 2000U,
         .hwfc = NRF_UARTE_HWFC_DISABLED,
         .parity = NRF_UARTE_PARITY_EXCLUDED,
         .baudrate = NRF_UARTE_BAUDRATE_460800,
         // Match the previous UART pin configuration.
         .pullup_rx = false,
-        .int_prio = APP_IRQ_PRIORITY_LOW_MID,
+        .irq_priority = APP_IRQ_PRIORITY_LOW_MID,
+        .rx_poll_mode = true,
     };
+    uint8_t *first_buffer;
 
     if( !p || !p->private ) return THUWB_PLTFRM_ARG_ERR;
-    if (nrf_libuarte_async_init(&host_uart, &uart_cfg,
-                                platform_52840_uart_event_handler, NULL) != NRF_SUCCESS)
+    if (nrf_libuarte_drv_init(&host_uart, &uart_cfg,
+                             platform_52840_uart_event_handler, NULL) != NRF_SUCCESS)
         return THUWB_PLTFRM_EXEC_ERR;
-    nrf_libuarte_async_enable(&host_uart);
+    first_buffer = uart_rx_alloc_buffer();
+    if (!first_buffer || nrf_libuarte_drv_rx_start(&host_uart, first_buffer,
+                                                   UART_RX_DMA_SIZE, false) != NRF_SUCCESS)
+        return THUWB_PLTFRM_EXEC_ERR;
 
     p->put = platform_52840_host_port_put;
     p->get = platform_52840_host_port_get;

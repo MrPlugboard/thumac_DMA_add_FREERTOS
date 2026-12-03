@@ -77,6 +77,7 @@ extern void b_cmd_init(b_cmd_t *cmds, void *cb);
 
 // 获取单个字符输入
 extern void b_cmd_parse_char(uint8_t ch);
+extern void b_cmd_reset(void);
 
 // 从输入命令中匹配特定字符串
 //*str_t：指向待匹配的字符串

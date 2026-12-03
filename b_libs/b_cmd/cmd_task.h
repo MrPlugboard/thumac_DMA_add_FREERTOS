@@ -9,6 +9,7 @@
 
 
 extern ring_buf_t uart_ring_buf;
+extern volatile uint32_t uart_rx_gap_epoch;
 extern volatile unsigned short cmd_open_flag;
 
 void cmds_init(void);

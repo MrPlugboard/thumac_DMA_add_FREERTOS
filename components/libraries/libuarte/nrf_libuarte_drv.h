@@ -136,6 +136,7 @@ typedef struct {
     nrf_uarte_baudrate_t baudrate;      ///< Baud rate.
     uint8_t              irq_priority;  ///< Interrupt priority.
     bool                 pullup_rx;     ///< Pull up on RX pin.
+    bool                 rx_poll_mode;  ///< Close partial RX buffers with rx_cut.
 } nrf_libuarte_drv_config_t;
 
 typedef void (*nrf_libuarte_drv_evt_handler_t)(void * context,
@@ -163,6 +164,8 @@ typedef struct {
     uint8_t rts_pin;
     bool rts_manual;
     bool enabled;
+    bool rx_poll_mode;
+    volatile bool rx_cut_pending;
 } nrf_libuarte_drv_ctrl_blk_t;
 
 typedef struct {
@@ -254,6 +257,10 @@ void nrf_libuarte_drv_rx_buf_rsp(const nrf_libuarte_drv_t * const p_libuarte,
  * @param p_libuarte       Pointer to libuarte instance.
  */
 void nrf_libuarte_drv_rx_stop(const nrf_libuarte_drv_t * const p_libuarte);
+
+/** Close the active RX buffer while preserving the ENDRX -> STARTRX link.
+ *  A next buffer must already be configured. RX_DATA follows ENDRX. */
+ret_code_t nrf_libuarte_drv_rx_cut(const nrf_libuarte_drv_t * const p_libuarte);
 
 /**
  * @brief Function for deasserting RTS to pause the transmission.

@@ -554,11 +554,14 @@ static void uart_cmd_task(void *arg)
 {
     uint8 buf[COMM_PKG_MIN_SIZE << 2];
     uint16 len;
+    TickType_t last_poll = xTaskGetTickCount();
 #if ENABLE_UART_DIAGNOSTIC_OUTPUT
     TickType_t last_diag = xTaskGetTickCount();
 #endif
     (void)arg;
     for (;;) {
+        if (thuwb_platform_host_port.get)
+            thuwb_platform_host_port.get(0);
         taskENTER_CRITICAL();
         len = ring_buf_len(&rand_rgrsp_comm_dout_ringbuffer);
         if (len > sizeof(buf)) len = sizeof(buf);
@@ -575,7 +578,7 @@ static void uart_cmd_task(void *arg)
             thumac_diag_send();
         }
 #endif
-        vTaskDelay(1);
+        vTaskDelayUntil(&last_poll, pdMS_TO_TICKS(10));
     }
 }
 static void start_tasks(void)
