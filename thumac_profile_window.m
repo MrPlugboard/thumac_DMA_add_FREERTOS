@@ -1,0 +1,62 @@
+function summary = thumac_profile_window(profiles)
+%THUMAC_PROFILE_WINDOW Summarize task time between valid v2 snapshots.
+% Cumulative counters require subtraction; averaging snapshot means is wrong.
+
+    summary = struct('available', false, 'window_seconds', 0, ...
+        'snapshot_count', 0, 'slots', struct());
+    if isempty(profiles), return; end
+    profiles = profiles([profiles.version] == 2);
+    if numel(profiles) < 2, return; end
+
+    names = {'uwb_init', 'aoa', 'imu', 'uwb_report', 'uart_cmd'};
+    segmentStart = 1;
+    for k = 2:numel(profiles)
+        reset = profiles(k).uptime_ticks <= profiles(k - 1).uptime_ticks;
+        for j = 1:numel(names)
+            now = profiles(k).(names{j});
+            before = profiles(k - 1).(names{j});
+            reset = reset || now.calls < before.calls || ...
+                now.total_cycles < before.total_cycles || ...
+                now.task_switched_calls < before.task_switched_calls;
+        end
+        if reset, segmentStart = k; end
+    end
+    profiles = profiles(segmentStart:end);
+    if numel(profiles) < 2, return; end
+
+    first = profiles(1);
+    last = profiles(end);
+    summary.window_seconds = double(last.uptime_ticks - first.uptime_ticks) / 1024;
+    summary.snapshot_count = numel(profiles);
+    summary.available = summary.window_seconds > 0;
+    if ~summary.available, return; end
+
+    for j = 1:numel(names)
+        name = names{j};
+        before = first.(name);
+        after = last.(name);
+        slot.calls = double(after.calls) - double(before.calls);
+        slot.total_cycles = double(after.total_cycles - before.total_cycles);
+        slot.task_switched_calls = double(after.task_switched_calls) - ...
+            double(before.task_switched_calls);
+        if slot.calls > 0
+            slot.mean_us = slot.total_cycles / slot.calls / 64;
+            slot.task_switched_percent = 100 * slot.task_switched_calls / slot.calls;
+        else
+            slot.mean_us = NaN;
+            slot.task_switched_percent = NaN;
+        end
+        intervalCount = numel(profiles) - 1;
+        slot.interval_mean_us = NaN(intervalCount, 1);
+        for k = 2:numel(profiles)
+            previous = profiles(k - 1).(name);
+            current = profiles(k).(name);
+            calls = double(current.calls) - double(previous.calls);
+            if calls > 0
+                cycles = double(current.total_cycles - previous.total_cycles);
+                slot.interval_mean_us(k - 1) = cycles / calls / 64;
+            end
+        end
+        summary.slots.(name) = slot;
+    end
+end
