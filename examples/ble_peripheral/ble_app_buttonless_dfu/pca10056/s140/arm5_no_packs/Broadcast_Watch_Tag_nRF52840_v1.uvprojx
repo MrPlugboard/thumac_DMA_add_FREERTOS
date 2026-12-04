@@ -4563,24 +4563,14 @@
               <FilePath>..\..\..\..\..\..\uwbLib\uwbLib.c</FilePath>
             </File>
             <File>
-              <FileName>rand_rgrsp.c</FileName>
+              <FileName>pps_mac_core.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\rand_rgrsp.c</FilePath>
+              <FilePath>..\..\..\..\..\..\uwbLib\pps_mac_core.c</FilePath>
             </File>
             <File>
-              <FileName>rand_rgrsp_frame.c</FileName>
+              <FileName>pps_mac_firmware.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\rand_rgrsp_frame.c</FilePath>
-            </File>
-            <File>
-              <FileName>rand_rgrsp_ranging.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\rand_rgrsp_ranging.c</FilePath>
-            </File>
-            <File>
-              <FileName>rand_rgrsp_sync.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\rand_rgrsp_sync.c</FilePath>
+              <FilePath>..\..\..\..\..\..\uwbLib\pps_mac_firmware.c</FilePath>
             </File>
             <File>
               <FileName>rand_rgrsp_frame_cnt.c</FileName>
@@ -9301,24 +9291,14 @@
               <FilePath>..\..\..\..\..\..\uwbLib\uwbLib.c</FilePath>
             </File>
             <File>
-              <FileName>rand_rgrsp.c</FileName>
+              <FileName>pps_mac_core.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\rand_rgrsp.c</FilePath>
+              <FilePath>..\..\..\..\..\..\uwbLib\pps_mac_core.c</FilePath>
             </File>
             <File>
-              <FileName>rand_rgrsp_frame.c</FileName>
+              <FileName>pps_mac_firmware.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\rand_rgrsp_frame.c</FilePath>
-            </File>
-            <File>
-              <FileName>rand_rgrsp_ranging.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\rand_rgrsp_ranging.c</FilePath>
-            </File>
-            <File>
-              <FileName>rand_rgrsp_sync.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\rand_rgrsp_sync.c</FilePath>
+              <FilePath>..\..\..\..\..\..\uwbLib\pps_mac_firmware.c</FilePath>
             </File>
             <File>
               <FileName>rand_rgrsp_frame_cnt.c</FileName>

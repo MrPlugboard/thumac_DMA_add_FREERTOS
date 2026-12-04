@@ -179,6 +179,7 @@ int16 rand_rgrsp_get_pdoa( RandRgrspNodePtr node_ptr, uint8 pdoa_id )
 	return rand_rgrsp_aoa_meas_eg.pdoa1_window[ RAND_RGRSP_PDOA_WIN_LEN - 1 ][ FROM_DEVID_TO_INDEX( node_ptr->rx_buf.dev_id ) ];
 	else if( pdoa_id == 2 )
 	return rand_rgrsp_aoa_meas_eg.pdoa2_window[ RAND_RGRSP_PDOA_WIN_LEN - 1 ][ FROM_DEVID_TO_INDEX( node_ptr->rx_buf.dev_id ) ];
+	return 0;
 }
 
 // Remapping raw calced azimuth. Since the slope between the actual and the calced one is not always equal to one.
@@ -227,13 +228,14 @@ double rand_rgrsp_remap_azimuth( double raw_azimuth, void* calib_ptr )
 		int azimuth_remap_index=0;
 		float decimal =0 ;
 		
+		if (uwb_config_ptr == NULL || raw_azimuth != raw_azimuth ||
+		    raw_azimuth > 1.0e9 || raw_azimuth < -1.0e9) return raw_azimuth;
+		raw_azimuth = fmod(raw_azimuth + 180.0, 360.0);
+		if (raw_azimuth < 0.0) raw_azimuth += 360.0;
 		floor_azimuth = floor(raw_azimuth);
 		decimal = raw_azimuth-floor_azimuth;
-		azimuth_remap_index = floor_azimuth + 180; // calculate the index in remap table
-		//put azimuth_remap_index into 0-360
-		if (azimuth_remap_index >=  360.0) azimuth_remap_index -= 360.0;
-		if (azimuth_remap_index < 0.0) azimuth_remap_index += 360.0;
-		if(floor_azimuth < 359)
+		azimuth_remap_index = floor_azimuth;
+		if(azimuth_remap_index < 359)
 		{
 			azimuth_to_remap = uwb_config_ptr->aoa[azimuth_remap_index] + (uwb_config_ptr->aoa[azimuth_remap_index+1]-uwb_config_ptr->aoa[azimuth_remap_index])*decimal; 
 		}
@@ -245,8 +247,8 @@ double rand_rgrsp_remap_azimuth( double raw_azimuth, void* calib_ptr )
     azimuth_to_remap = uwb_config_ptr->aoaOffset - azimuth_to_remap;
 		
 		//put back to -180~180
-    if (azimuth_to_remap > 180.0) azimuth_to_remap -= 360.0;
-    if (azimuth_to_remap < -180.0) azimuth_to_remap += 360.0;		
+    while (azimuth_to_remap > 180.0) azimuth_to_remap -= 360.0;
+    while (azimuth_to_remap < -180.0) azimuth_to_remap += 360.0;
 		return azimuth_to_remap;
 }
 

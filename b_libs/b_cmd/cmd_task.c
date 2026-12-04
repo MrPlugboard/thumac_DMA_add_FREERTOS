@@ -4,6 +4,7 @@
 // #include "port_fs.h"
 #include "user_ble_api.h"
 #include "thuwb_platform.h"
+#include "pps_mac_firmware.h"
 
 
 // Main consumes this ring; UART/TIMER interrupts only append complete DMA spans.
@@ -350,7 +351,7 @@ uint8_t cmd_aoacoef(uint8_t argc, char* argv[])
         b_cmd_put_str(buf);
 			
 	} else if (argc == 37) {
-        float par[36]=0;
+	        float par[36]={0};
 		uint8_t ret = 0;
 		ret += isFloat(argv[1],&par[0]);ret += isFloat(argv[2],&par[1]);ret += isFloat(argv[3],&par[2]);
         ret += isFloat(argv[4],&par[3]);ret += isFloat(argv[5],&par[4]);ret += isFloat(argv[6],&par[5]);
@@ -478,6 +479,15 @@ uint8_t cmd_asciiout(uint8_t argc, char* argv[])
 	return B_CMD_RET_PASS;
 }
 
+uint8_t cmd_ppsout(uint8_t argc, char* argv[])
+{
+    if (argc != 2) return B_CMD_RET_FAIL;
+    if (!strcmp(argv[1], "LEGACY")) return pps_mac_set_output_format(PPS_OUTPUT_LEGACY) ? B_CMD_RET_PASS : B_CMD_RET_FAIL;
+    if (!strcmp(argv[1], "CSV")) return pps_mac_set_output_format(PPS_OUTPUT_CSV) ? B_CMD_RET_PASS : B_CMD_RET_FAIL;
+    if (!strcmp(argv[1], "OFF")) return pps_mac_set_output_format(PPS_OUTPUT_NONE) ? B_CMD_RET_PASS : B_CMD_RET_FAIL;
+    return B_CMD_RET_FAIL;
+}
+
 uint8_t cmd_ota(uint8_t argc, char* argv[])
 {
     (void)argc;
@@ -544,6 +554,10 @@ b_cmd_t cmds[]=
     {
             .name = "ASCIIOUT",
             .cb = (b_cmd_cb_t *)cmd_asciiout
+    },
+    {
+            .name = "PPSOUT",
+            .cb = (b_cmd_cb_t *)cmd_ppsout
     },
     {
             .name = "OPENFLAG",

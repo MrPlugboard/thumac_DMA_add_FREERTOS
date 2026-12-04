@@ -43,6 +43,8 @@ void uwb_report_fillin_range( uint8 msg_type, uint16 range, uint8 self_dev_id, u
     else if( msg_type == REPORT_TO_YAO && pair_dev_id <= ( YAW_MAX_NEIGHBOR_NUM + 1 ) )
     {
         UWB_REPORT_COMMON_BUF_TO_MSG( msg_buffer, MsgReporToYao ).pair_meass[ UWB_REPORT_DEV_ID_TO_INDEX( self_dev_id, pair_dev_id ) ].dist = range;
+        if (range != 0)
+            UWB_REPORT_COMMON_BUF_TO_MSG( msg_buffer, MsgReporToYao ).pair_meass[ UWB_REPORT_DEV_ID_TO_INDEX( self_dev_id, pair_dev_id ) ].dev_id = pair_dev_id;
     }
     else if( msg_type == REPORT_TO_FLIGHT && pair_dev_id <= ( FLIGHT_MAX_NEIGHBOR_NUM + 1 ) )
     {
@@ -51,6 +53,8 @@ void uwb_report_fillin_range( uint8 msg_type, uint16 range, uint8 self_dev_id, u
     else if( msg_type == REPORT_TO_HUA2 && pair_dev_id <= ( YAW_MAX_NEIGHBOR_NUM + 1 ) )
     {
         UWB_REPORT_COMMON_BUF_TO_MSG( msg_buffer, MsgReporToHua2 ).pair_meass[ UWB_REPORT_DEV_ID_TO_INDEX( self_dev_id, pair_dev_id ) ].dist = range;
+        if (range != 0)
+            UWB_REPORT_COMMON_BUF_TO_MSG( msg_buffer, MsgReporToHua2 ).pair_meass[ UWB_REPORT_DEV_ID_TO_INDEX( self_dev_id, pair_dev_id ) ].dev_id = pair_dev_id;
     }
     else if( msg_type == MSG_TYPE_LOCAL_DISTS_AND_SELF_AOAS )
     {
@@ -154,10 +158,12 @@ void uwb_report_fillin_aoa( uint8 msg_type, uint8 self_dev_id, uint8 pair_dev_id
     if( msg_type == REPORT_TO_YAO )
     {
         UWB_REPORT_COMMON_BUF_TO_MSG( msg_buffer, MsgReporToYao ).pair_meass[ UWB_REPORT_DEV_ID_TO_INDEX( self_dev_id, pair_dev_id ) ].aoa = azimuth;
+        UWB_REPORT_COMMON_BUF_TO_MSG( msg_buffer, MsgReporToYao ).pair_meass[ UWB_REPORT_DEV_ID_TO_INDEX( self_dev_id, pair_dev_id ) ].dev_id = pair_dev_id;
     }
     else if( msg_type == REPORT_TO_HUA2 )
     {
         UWB_REPORT_COMMON_BUF_TO_MSG( msg_buffer, MsgReporToHua2 ).pair_meass[ UWB_REPORT_DEV_ID_TO_INDEX( self_dev_id, pair_dev_id ) ].aoa = azimuth;
+        UWB_REPORT_COMMON_BUF_TO_MSG( msg_buffer, MsgReporToHua2 ).pair_meass[ UWB_REPORT_DEV_ID_TO_INDEX( self_dev_id, pair_dev_id ) ].dev_id = pair_dev_id;
     }
     else if( msg_type == REPORT_TO_FLIGHT )
     {
@@ -276,6 +282,8 @@ void uwb_report_fillin_remains_and_send( uint8 msg_type, void (*cb) ( uint32 len
 				uint8 i;
 				for( i = 0; i < YAW_MAX_NEIGHBOR_NUM; i++ )
 				{
+					if (UWB_REPORT_COMMON_BUF_TO_MSG( tx_buffer, MsgReporToHua2 ).pair_meass[i].dev_id != 0)
+						continue;
 						if( UWB_REPORT_COMMON_BUF_TO_MSG( tx_buffer, MsgReporToHua2 ).pair_meass[ i ].pdoa1 != 0 &&
 								UWB_REPORT_COMMON_BUF_TO_MSG( tx_buffer, MsgReporToHua2 ).pair_meass[ i ].pdoa2 != 0 )
 						{
@@ -343,6 +351,8 @@ void uwb_report_fillin_remains_and_send( uint8 msg_type, void (*cb) ( uint32 len
         uint8 i;
         for( i = 0; i < YAW_MAX_NEIGHBOR_NUM; i++ )
         {
+            if (UWB_REPORT_COMMON_BUF_TO_MSG( tx_buffer, MsgReporToYao ).pair_meass[i].dev_id != 0)
+                continue;
             if( UWB_REPORT_COMMON_BUF_TO_MSG( tx_buffer, MsgReporToYao ).pair_meass[ i ].pdoa1 != 0 &&
                 UWB_REPORT_COMMON_BUF_TO_MSG( tx_buffer, MsgReporToYao ).pair_meass[ i ].pdoa2 != 0 )
             {

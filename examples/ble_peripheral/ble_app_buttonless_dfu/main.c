@@ -52,12 +52,9 @@
 #include <deca_vals.h>
 #include <deca_regs.h>
 
-#include "rand_rgrsp.h"
-#include "rand_rgrsp_aoa_meas.h"
-#include "thumac_rtos.h"
+#include "pps_mac_firmware.h"
 #include "thumac_diag.h"
 #include "rand_rgrsp_comm.h"
-#include "rand_rg.h"
 #include "uwb_report.h"
 
 #include "thuwb_platform.h"
@@ -73,10 +70,6 @@
 #include "task.h"
 #include "queue.h"
 #include "semphr.h"
-
-#define PERFORM_PROTOCOL_SPECIFIED_INIT_UART( protocol_name, uart_inst_ptr ) protocol_name##_init_uart( uart_inst_ptr )
-#define PERFORM_PROTOCOL_SPECIFIED_INIT_TIMER( protocol_name, timer_inst_ptr ) protocol_name##_init_timer( timer_inst_ptr )
-#define PERFORM_PROTOCOL_SPECIFIED_START( protocol_name, dev_id ) protocol_name##_start( dev_id )
 
 #define ENABLE_IMU_UART_OUTPUT 1
 #define ENABLE_UWB_UART_OUTPUT 1
@@ -291,8 +284,6 @@ uint32 start_sys_time, end_sys_time;
 		int64 rmark;
 		float clkDrift;
 
-extern volatile RandRgrspNode node;
-
 thuwb_platform_t thuwb_platform;
 thuwb_platform_timer_t thuwb_platform_timer;
 thuwb_platform_serial_chip_port_t thuwb_platform_serial_chip_port;
@@ -332,23 +323,9 @@ thuwb_chip_from_platform_t thuwb_chip_from_platform;
 thuwb_chip_t thuwb_chip;
 
 static nrf_drv_timer_t nrf_timer_for_IMU_uarte = NRF_DRV_TIMER_INSTANCE( 2 );
-static QueueHandle_t aoa_events;
 static SemaphoreHandle_t imu_tick;
 volatile uint32_t uwb_event_overflow;
-volatile uint32_t aoa_event_overflow;
 thumac_diag_counters_t thumac_diag;
-void thumac_aoa_submit(const aoa_event_t *sample)
-{
-    if (!aoa_events) return;
-    if (__get_IPSR() != 0) {
-        BaseType_t woken = pdFALSE;
-        if (xQueueSendFromISR(aoa_events, sample, &woken) != pdTRUE)
-            aoa_event_overflow++;
-        portYIELD_FROM_ISR(woken);
-    } else if (xQueueSend(aoa_events, sample, 0) != pdTRUE) {
-        aoa_event_overflow++;
-    }
-}
 static void uwb_irq_from_isr(void)
 {
     thumac_diag.chip_irq_events++;
@@ -395,22 +372,7 @@ void IMU_TIMER_START()
 
 static void uwb_calc_task(void *arg)
 {
-    aoa_event_t sample;
-    double azimuth, elevation;
-    (void)arg;
-    PERFORM_PROTOCOL_SPECIFIED_START(rand_rgrsp,
-        (uwb_config.id >= 1 && uwb_config.id <= DEV_NUM) ? uwb_config.id : 1);
-    wdt_init();
-    for (;;) {
-        if (xQueueReceive(aoa_events, &sample, portMAX_DELAY) != pdTRUE) continue;
-        if (cmd_ota_requested()) vTaskSuspend(NULL);
-        if (rand_rgrsp_aoa_from_samples(sample.pdoa1, sample.pdoa2,
-                                        &azimuth, &elevation) == 0) {
-            azimuth = rand_rgrsp_remap_azimuth(azimuth, (void *)&uwb_config);
-            uwb_report_fillin_aoa(SELECT_MSG_TYPE, sample.self_id, sample.peer_id,
-                                  (int16_t)azimuth, (int16_t)elevation);
-        }
-    }
+    pps_mac_task(arg);
 }
 static void imu_task(void *arg)
 {
@@ -438,9 +400,6 @@ static void uwb_report_task(void *arg)
                 (ENABLE_UWB_UART_OUTPUT && resswitch) ? ble_or_uart_printf : NULL);
             if (ENABLE_UWB_UART_OUTPUT) tx_ble_handler();
 #endif
-            if (uwb_config.pose_static)
-                rand_rgrsp_comm_put_package(RAND_RGRSP_COMM_BROADCAST_DEVID,
-                    sizeof(Msg2DPoseReport), (uint8 *)genenrate_and_get_pose_report_msg());
         }
         vTaskDelay(1);
     }
@@ -582,12 +541,11 @@ static void start_tasks(void)
 {
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
-    aoa_events = xQueueCreate(32, sizeof(aoa_event_t));
     imu_tick = xSemaphoreCreateBinary();
-    APP_ERROR_CHECK(aoa_events && imu_tick ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
+    APP_ERROR_CHECK(imu_tick ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
     spim1_rtos_init();
     rand_rgrsp_comm_rtos_init();
-    APP_ERROR_CHECK(xTaskCreate(uwb_calc_task, "uwb_calc", 512, NULL, 5, NULL) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
+    APP_ERROR_CHECK(xTaskCreate(uwb_calc_task, "uwb_calc", 1024, NULL, 5, NULL) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
     APP_ERROR_CHECK(xTaskCreate(imu_task, "imu", 384, NULL, 3, NULL) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
     APP_ERROR_CHECK(xTaskCreate(uwb_report_task, "uwb_report", 384, NULL, 2, NULL) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
     APP_ERROR_CHECK(xTaskCreate(uart_cmd_task, "uart_cmd", 768, NULL, 1, NULL) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
@@ -636,7 +594,7 @@ int main(void)
 
     if( thuwb_platform.init_timer ) {
       // The delayed UWB TX must be armed at the hardware timer deadline.
-      thuwb_platform_timer.callback = rand_rgrsp_timer_cb;
+      thuwb_platform_timer.callback = pps_mac_timer_cb;
       thuwb_platform.init_timer( &thuwb_platform_timer );
     }
     else
@@ -704,8 +662,6 @@ int main(void)
 // //	wdt_init();
 // 	rtc_config();
 // //	user_timer_config();
-// // rand_rgrsp_init_timer( &nrf_timer );
-// 	PERFORM_PROTOCOL_SPECIFIED_INIT_TIMER( rand_rgrsp, &nrf_timer );
 // 	pwm_common_init();
 //   // Enter main loop.
 	SPIMx_Init(SPIM1_INSTANCE,NRF_DRV_SPI_FREQ_8M);
@@ -743,58 +699,9 @@ int main(void)
 // //			printf( "%f\r\n", dist );
 // //	}
 // 	start_ble_tx_run(1000);
-//	rand_rg_start( DEV_ID );
-//	rand_rgrsp_start( DEV_ID );
 
 	read_uwb_config();
-	uwb_config.id=9;
-	uwb_config.aoaOffset=90;  //offset
-float matlab_aoa[360] = {
--270.0, -269.0, -268.0, -267.0, -266.0, -265.0, -263.5, -262.8, -262.0, -261.5, 
--261.0, -260.0, -258.5, -257.0, -256.0, -254.5, -253.0, -252.0, -251.0, -250.0, 
--248.5, -247.0, -246.5, -246.0, -245.0, -244.0, -243.0, -242.0, -241.0, -240.0, 
--239.0, -238.0, -237.5, -237.0, -236.0, -235.0, -234.5, -234.0, -233.0, -232.5, 
--232.0, -231.5, -231.0, -230.0, -229.0, -228.0, -227.5, -227.0, -226.0, -225.5, 
--225.0, -224.0, -222.5, -222.0, -221.5, -221.0, -220.7, -220.3, -220.0, -218.5, 
--217.0, -215.5, -214.0, -213.0, -212.0, -210.5, -208.5, -206.5, -204.5, -202.5, 
--200.5, -198.0, -195.0, -192.5, -189.5, -186.0, -184.0, -182.5, -181.0, -179.5, 
--178.0, -177.0, -176.0, -175.0, -174.5, -174.0, -173.0, -172.0, -171.5, -171.0, 
--170.0, -169.5, -169.0, -168.5, -168.0, -167.5, -167.0, -166.5, -166.0, -165.5, 
--165.0, -164.5, -164.0, -163.7, -163.3, -163.0, -162.5, -162.0, -161.5, -161.0, 
--160.7, -160.3, -160.0, -159.5, -159.0, -158.5, -158.0, -157.5, -157.0, -156.0, 
--155.5, -155.0, -154.5, -154.0, -153.5, -153.0, -152.0, -151.5, -151.0, -150.5, 
--150.0, -149.0, -148.5, -148.0, -147.0, -146.0, -145.0, -144.0, -143.0, -141.5, 
--140.0, -138.5, -137.0, -136.0, -134.5, -133.0, -132.0, -130.5, -129.0, -128.0, 
--126.5, -125.0, -123.5, -122.0, -121.0, -120.0, -119.0, -118.0, -117.0, -116.0, 
--115.0, -114.0, -113.0, -112.0, -111.0, -110.0, -109.0, -108.0, -106.5, -105.0, 
--104.7, -104.3, -104.0, -103.0, -102.0, -101.0, -100.5, -100.0, -99.0, -98.5, 
--98.0, -97.0, -96.0, -95.5, -95.0, -94.0, -93.0, -92.5, -92.0, -91.0, 
--90.0, -89.0, -88.5, -88.0, -87.0, -86.0, -85.0, -84.0, -83.0, -82.0, 
--81.0, -80.0, -78.5, -77.0, -76.0, -75.0, -73.5, -72.0, -71.0, -70.0, 
--69.0, -68.0, -66.5, -65.0, -64.0, -63.0, -61.5, -60.0, -59.0, -58.0, 
--57.0, -56.0, -55.0, -54.0, -53.0, -51.5, -50.0, -49.0, -48.0, -47.0, 
--45.5, -44.0, -42.5, -41.0, -40.0, -38.5, -37.0, -35.5, -34.0, -33.0, 
--31.5, -29.5, -28.8, -28.0, -27.7, -27.3, -27.0, -26.0, -25.0, -24.0, 
--23.0, -22.5, -22.0, -21.0, -20.5, -20.0, -19.5, -19.0, -18.5, -18.0, 
--17.5, -17.0, -16.0, -15.5, -15.0, -14.5, -14.0, -13.5, -13.0, -12.5, 
--12.0, -11.5, -11.0, -10.0, -9.5, -9.0, -8.5, -8.0, -7.0, -6.0, 
--5.5, -5.0, -4.0, -0.9, 2.2, 3.0, 3.5, 4.5, 10.0, 11.0, 
-12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 17.8, 18.5, 20.0, 21.0, 
-22.5, 24.0, 25.0, 26.0, 27.0, 28.0, 29.5, 31.0, 33.0, 33.0, 
-34.5, 36.0, 38.0, 39.5, 41.5, 43.5, 45.5, 47.5, 49.5, 51.5, 
-53.0, 54.5, 56.5, 58.0, 59.0, 60.5, 62.0, 63.0, 64.0, 65.0, 
-66.0, 67.0, 68.0, 68.5, 69.0, 70.0, 71.0, 71.5, 72.0, 73.0, 
-74.0, 74.5, 75.0, 76.0, 77.0, 77.5, 78.0, 79.0, 80.0, 80.5, 
-81.0, 82.0, 83.0, 84.0, 85.0, 86.0, 86.5, 87.0, 88.0, 89.0, 
-};
-uwb_config.pdoa1 =-5080;
-uwb_config.pdoa2 =-6369;
-	strcpy(uwb_config.SN, "540119000009");
-	for (int k = 0; k<360;k++)
-	{
-		uwb_config.aoa[k]=matlab_aoa[k];
-	}
-	write_uwb_config();
+	/* Keep the configured node ID and per-device antenna calibration. */
 	
 //	static uint8_t text[] = "hello worldddd";
 //	static uint8_t text_size = sizeof(text);
