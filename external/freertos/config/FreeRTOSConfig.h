@@ -36,11 +36,15 @@
 #include "app_util_platform.h"
 #include <stdint.h>
 
-/* Experimental fea branch: accumulate scheduled cycles for the four tasks. */
+/* Set to 0 to disable task timing counters, scheduler hooks and UART frames. */
+#define ENABLE_TASK_TIMING 0
+
+#if ENABLE_TASK_TIMING
 void thumac_profile_switch_out(uintptr_t task);
 void thumac_profile_switch_in(uintptr_t task);
 #define traceTASK_SWITCHED_OUT() thumac_profile_switch_out((uintptr_t)pxCurrentTCB)
 #define traceTASK_SWITCHED_IN() thumac_profile_switch_in((uintptr_t)pxCurrentTCB)
+#endif
 
 /*-----------------------------------------------------------
  * Possible configurations for system timer

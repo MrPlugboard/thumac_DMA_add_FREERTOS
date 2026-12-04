@@ -1,11 +1,11 @@
 function summary = thumac_profile_window(profiles)
-%THUMAC_PROFILE_WINDOW Summarize task time between valid v2 snapshots.
+%THUMAC_PROFILE_WINDOW Summarize task time between valid v2 or v3 snapshots.
 % Cumulative counters require subtraction; averaging snapshot means is wrong.
 
     summary = struct('available', false, 'window_seconds', 0, ...
-        'snapshot_count', 0, 'slots', struct());
+        'snapshot_count', 0, 'slots', struct(), 'idle_seconds', NaN, 'idle_percent', NaN);
     if isempty(profiles), return; end
-    profiles = profiles([profiles.version] == 2);
+    profiles = profiles(ismember([profiles.version], [2, 3]));
     if numel(profiles) < 2, return; end
 
     names = {'uwb_init', 'aoa', 'imu', 'uwb_report', 'uart_cmd'};
@@ -13,7 +13,11 @@ function summary = thumac_profile_window(profiles)
     for k = 2:numel(profiles)
         uptimeWentBack = profiles(k).uptime_ticks < profiles(k - 1).uptime_ticks;
         nearTickWrap = double(profiles(k - 1).uptime_ticks) > 2^32 - 120 * 1024;
-        reset = uptimeWentBack && ~nearTickWrap;
+        reset = profiles(k).version ~= profiles(k - 1).version || ...
+            (uptimeWentBack && ~nearTickWrap);
+        if profiles(k).version == 3 && profiles(k - 1).version == 3
+            reset = reset || profiles(k).idle_total_cycles < profiles(k - 1).idle_total_cycles;
+        end
         for j = 1:numel(names)
             now = profiles(k).(names{j});
             before = profiles(k - 1).(names{j});
@@ -31,6 +35,12 @@ function summary = thumac_profile_window(profiles)
     summary.snapshot_count = numel(profiles);
     summary.available = summary.window_seconds > 0;
     if ~summary.available, return; end
+
+    if last.version == 3
+        idleCycles = last.idle_total_cycles - first.idle_total_cycles;
+        summary.idle_seconds = double(idleCycles) / 64e6;
+        summary.idle_percent = 100 * summary.idle_seconds / summary.window_seconds;
+    end
 
     for j = 1:numel(names)
         name = names{j};

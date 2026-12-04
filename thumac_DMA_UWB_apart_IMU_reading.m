@@ -316,7 +316,7 @@ plotImu = true;              % Show accelerometer and gyroscope time series
     end
     if ~isempty(result.profile)
         profile = result.profile(end);
-        if profile.version == 2 && result.profile_window.available
+        if profile.version >= 2 && result.profile_window.available
             window = result.profile_window;
             fprintf('FreeRTOS task time over %.2f s between %d snapshots (weighted by calls):\n', ...
                 window.window_seconds, window.snapshot_count);
@@ -335,8 +335,12 @@ plotImu = true;              % Show accelerometer and gyroscope time series
                     double(bootSlot.min_cycles) / 64, ...
                     double(bootSlot.max_cycles) / 64);
             end
+            if profile.version == 3
+                fprintf('  %-11s total %.3f s | %.2f%% of window\n', ...
+                    'idle', window.idle_seconds, window.idle_percent);
+            end
         else
-            if profile.version == 2
+            if profile.version >= 2
                 fprintf('Task timing needs at least two snapshots from the same boot; captured %d.\n', ...
                     numel(result.profile));
             else

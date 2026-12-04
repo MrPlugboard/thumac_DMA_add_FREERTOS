@@ -1,5 +1,5 @@
 function packet = thumac_profile_parse(frame)
-%THUMAC_PROFILE_PARSE Decode v1 wall-span and v2 task CPU timing frames.
+%THUMAC_PROFILE_PARSE Decode wall-span and task CPU timing frames.
 
     frame = uint8(frame(:));
     frameLength = numel(frame);
@@ -10,6 +10,10 @@ function packet = thumac_profile_parse(frame)
     elseif frameLength == 136
         expectedVersion = 2;
         wordCount = 32;
+        slotCount = 5;
+    elseif frameLength == 144
+        expectedVersion = 3;
+        wordCount = 34;
         slotCount = 5;
     else
         error('THUMAC:ProfileFrame', 'Invalid timing frame length.');
@@ -53,6 +57,10 @@ function packet = thumac_profile_parse(frame)
         for k = slotCount + 1:numel(names)
             packet.(names{k}) = emptySlot;
         end
+    end
+    packet.idle_total_cycles = uint64(0);
+    if expectedVersion == 3
+        packet.idle_total_cycles = uint64(words(33)) + bitshift(uint64(words(34)), 32);
     end
     packet.type = frame(end - 3);
     packet.status = frame(end - 2);

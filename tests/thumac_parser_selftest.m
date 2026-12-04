@@ -111,6 +111,23 @@ function thumac_parser_selftest()
     assert(profileWindow.slots.aoa.calls == 4);
     assert(profileWindow.slots.aoa.mean_us == 62.5);
     assert(isequal(profileWindow.slots.aoa.interval_mean_us, [100; 50]));
+    assert(isnan(profileWindow.idle_percent));
+
+    % v3 appends two little-endian words to the v2 profile data.
+    profile3 = [profile2(1:132); uint8([0; 0; 0; 0; 1; 0; 0; 0]); profile2(133:end)];
+    profile3([3, 5, 143]) = uint8([140; 3; 13]);
+    profile3(end) = uint8(mod(sum(double(profile3(3:end - 1))), 256));
+    profile3b = [profile2b(1:132); uint8([0; 72; 232; 1; 1; 0; 0; 0]); profile2b(133:end)];
+    profile3b([3, 5, 143]) = uint8([140; 3; 14]);
+    profile3b(end) = uint8(mod(sum(double(profile3b(3:end - 1))), 256));
+    mixedProfiles = thumac_parse_stream([profile; profile2; profile3; profile3b]);
+    assert(numel(mixedProfiles.profile) == 4);
+    assert(mixedProfiles.profile(3).idle_total_cycles == uint64(2^32));
+    idleWindow = thumac_profile_window(mixedProfiles.profile);
+    assert(idleWindow.available && idleWindow.snapshot_count == 2);
+    assert(idleWindow.window_seconds == 1 && idleWindow.idle_seconds == 0.5);
+    assert(idleWindow.idle_percent == 50);
+
     beforeWrap = result.profile(2);
     afterWrap = beforeWrap;
     beforeWrap.uptime_ticks = uint32(2^32 - 512);
