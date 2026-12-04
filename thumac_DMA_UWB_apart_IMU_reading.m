@@ -4,6 +4,7 @@ durationSeconds = 30;        % Live serial capture time
 baudRate = 460800;
 fileDurationSeconds = [];    % Old file without .mat: set actual capture time here
 plotNeighbors = true;        % Show and save neighbor distribution chart
+plotImu = true;              % Show accelerometer and gyroscope time series
 
 % Results are printed below and remain in the workspace as "result".
     scriptDir = fileparts(mfilename('fullpath'));
@@ -223,6 +224,13 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
             warning('THUMAC:Plot', 'Could not draw neighbor chart: %s', plotError.message);
         end
     end
+    if plotImu && ~isempty(result.imu)
+        try
+            draw_imu_series(result.imu, result.frequency);
+        catch plotError
+            warning('THUMAC:Plot', 'Could not draw IMU chart: %s', plotError.message);
+        end
+    end
     if numel(result.diag) >= 2
         firstDiag = result.diag(1);
         lastDiag = result.diag(end);
@@ -362,3 +370,41 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
         fprintf('One or both frame types were absent in this capture.\n');
     end
     fprintf('Raw capture: %s\n', result.capture_file);
+
+function draw_imu_series(imu, frequency)
+    hasCaptureTimes = ~isempty(frequency) && ~isempty(frequency.imu.frame_times_seconds);
+    if hasCaptureTimes
+        x = frequency.imu.frame_times_seconds;
+        xLabel = 'Time since capture start (s)';
+    else
+        x = (1:numel(imu))';
+        xLabel = 'IMU frame number';
+    end
+
+    acceleration = double([[imu.raw_acc_x]; [imu.raw_acc_y]; [imu.raw_acc_z]]).';
+    angularRate = double([[imu.raw_gyr_x]; [imu.raw_gyr_y]; [imu.raw_gyr_z]]).';
+    imuFigure = figure('Name', 'THUMAC IMU time series', ...
+        'NumberTitle', 'off', 'Color', 'w');
+
+    accAxes = subplot(2, 1, 1, 'Parent', imuFigure);
+    plot(accAxes, x, acceleration(:, 1), '.-', x, acceleration(:, 2), '.-', ...
+        x, acceleration(:, 3), '.-', 'MarkerSize', 3);
+    title(accAxes, 'Accelerometer');
+    ylabel(accAxes, 'Raw counts');
+    legend(accAxes, {'X', 'Y', 'Z'}, 'Location', 'best');
+    grid(accAxes, 'on');
+
+    gyroAxes = subplot(2, 1, 2, 'Parent', imuFigure);
+    plot(gyroAxes, x, angularRate(:, 1), '.-', x, angularRate(:, 2), '.-', ...
+        x, angularRate(:, 3), '.-', 'MarkerSize', 3);
+    title(gyroAxes, 'Gyroscope');
+    xlabel(gyroAxes, xLabel);
+    ylabel(gyroAxes, 'Raw counts');
+    legend(gyroAxes, {'X', 'Y', 'Z'}, 'Location', 'best');
+    grid(gyroAxes, 'on');
+
+    linkaxes([accAxes, gyroAxes], 'x');
+    if hasCaptureTimes
+        xlim(gyroAxes, [0, frequency.capture_duration_seconds]);
+    end
+end
