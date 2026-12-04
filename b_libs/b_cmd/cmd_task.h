@@ -18,6 +18,7 @@ uint8_t parse_comm_package( ring_buf_t* ring_buf_ptr, void ( *cb )( uint8_t, uin
 
 void uart_tx(unsigned char data);
 void read_uwb_config(void);
+void wirte_uwb_config(void);
 void write_uwb_config(void);
 
 extern uwb_config_t uwb_config;
