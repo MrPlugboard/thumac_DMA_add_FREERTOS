@@ -1,0 +1,262 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1140" viewBox="0 0 1800 1140">
+<rect width="1800" height="1140" fill="#ffffff"/>
+<style>text{font-family:Arial,"PingFang SC","Microsoft YaHei",sans-serif;fill:#1f2937}.title{font-size:26px;font-weight:700}.sub{font-size:16px;fill:#526070}.lab{font-size:17px;font-weight:700}.num{font-size:15px;font-weight:700}.tick{font-size:14px;fill:#526070}.mini{font-size:14px}</style>
+<text x="50" y="42" class="title">PPS MAC 时隙分配 · 稳态</text>
+<text x="50" y="69" class="sub">16 个节点全部发射 · 2.5 ms / 时隙 · 40 ms / 一轮 · 按节点 ID 顺序</text>
+<text x="18" y="147" class="lab">A₀  天线 A</text>
+<rect x="130" y="112" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="178.0" y="138" text-anchor="middle" class="num">ID 1</text>
+<text x="178.0" y="159" text-anchor="middle" class="tick">0–2.5</text>
+<rect x="226" y="112" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="274.0" y="138" text-anchor="middle" class="num">ID 2</text>
+<text x="274.0" y="159" text-anchor="middle" class="tick">2.5–5</text>
+<rect x="322" y="112" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="370.0" y="138" text-anchor="middle" class="num">ID 3</text>
+<text x="370.0" y="159" text-anchor="middle" class="tick">5–7.5</text>
+<rect x="418" y="112" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="466.0" y="138" text-anchor="middle" class="num">ID 4</text>
+<text x="466.0" y="159" text-anchor="middle" class="tick">7.5–10</text>
+<rect x="514" y="112" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="562.0" y="138" text-anchor="middle" class="num">ID 5</text>
+<text x="562.0" y="159" text-anchor="middle" class="tick">10–12.5</text>
+<rect x="610" y="112" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="658.0" y="138" text-anchor="middle" class="num">ID 6</text>
+<text x="658.0" y="159" text-anchor="middle" class="tick">12.5–15</text>
+<rect x="706" y="112" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="754.0" y="138" text-anchor="middle" class="num">ID 7</text>
+<text x="754.0" y="159" text-anchor="middle" class="tick">15–17.5</text>
+<rect x="802" y="112" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="850.0" y="138" text-anchor="middle" class="num">ID 8</text>
+<text x="850.0" y="159" text-anchor="middle" class="tick">17.5–20</text>
+<rect x="898" y="112" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="946.0" y="138" text-anchor="middle" class="num">ID 9</text>
+<text x="946.0" y="159" text-anchor="middle" class="tick">20–22.5</text>
+<rect x="994" y="112" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="1042.0" y="138" text-anchor="middle" class="num">ID 10</text>
+<text x="1042.0" y="159" text-anchor="middle" class="tick">22.5–25</text>
+<rect x="1090" y="112" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="1138.0" y="138" text-anchor="middle" class="num">ID 11</text>
+<text x="1138.0" y="159" text-anchor="middle" class="tick">25–27.5</text>
+<rect x="1186" y="112" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="1234.0" y="138" text-anchor="middle" class="num">ID 12</text>
+<text x="1234.0" y="159" text-anchor="middle" class="tick">27.5–30</text>
+<rect x="1282" y="112" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="1330.0" y="138" text-anchor="middle" class="num">ID 13</text>
+<text x="1330.0" y="159" text-anchor="middle" class="tick">30–32.5</text>
+<rect x="1378" y="112" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="1426.0" y="138" text-anchor="middle" class="num">ID 14</text>
+<text x="1426.0" y="159" text-anchor="middle" class="tick">32.5–35</text>
+<rect x="1474" y="112" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="1522.0" y="138" text-anchor="middle" class="num">ID 15</text>
+<text x="1522.0" y="159" text-anchor="middle" class="tick">35–37.5</text>
+<rect x="1570" y="112" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="1618.0" y="138" text-anchor="middle" class="num">ID 16</text>
+<text x="1618.0" y="159" text-anchor="middle" class="tick">37.5–40</text>
+<line x1="130" y1="174" x2="130" y2="183" stroke="#6b7280"/>
+<text x="130" y="199" text-anchor="middle" class="tick">0 ms</text>
+<line x1="514" y1="174" x2="514" y2="183" stroke="#6b7280"/>
+<text x="514" y="199" text-anchor="middle" class="tick">10 ms</text>
+<line x1="898" y1="174" x2="898" y2="183" stroke="#6b7280"/>
+<text x="898" y="199" text-anchor="middle" class="tick">20 ms</text>
+<line x1="1282" y1="174" x2="1282" y2="183" stroke="#6b7280"/>
+<text x="1282" y="199" text-anchor="middle" class="tick">30 ms</text>
+<line x1="1666" y1="174" x2="1666" y2="183" stroke="#6b7280"/>
+<text x="1666" y="199" text-anchor="middle" class="tick">40 ms</text>
+<text x="18" y="247" class="lab">B₁  天线 B</text>
+<rect x="130" y="212" width="96" height="60" fill="#d9f2dc" stroke="#7d8b98"/>
+<text x="178.0" y="238" text-anchor="middle" class="num">ID 1</text>
+<text x="178.0" y="259" text-anchor="middle" class="tick">40–42.5</text>
+<rect x="226" y="212" width="96" height="60" fill="#eef9ef" stroke="#7d8b98"/>
+<text x="274.0" y="238" text-anchor="middle" class="num">ID 2</text>
+<text x="274.0" y="259" text-anchor="middle" class="tick">42.5–45</text>
+<rect x="322" y="212" width="96" height="60" fill="#d9f2dc" stroke="#7d8b98"/>
+<text x="370.0" y="238" text-anchor="middle" class="num">ID 3</text>
+<text x="370.0" y="259" text-anchor="middle" class="tick">45–47.5</text>
+<rect x="418" y="212" width="96" height="60" fill="#eef9ef" stroke="#7d8b98"/>
+<text x="466.0" y="238" text-anchor="middle" class="num">ID 4</text>
+<text x="466.0" y="259" text-anchor="middle" class="tick">47.5–50</text>
+<rect x="514" y="212" width="96" height="60" fill="#d9f2dc" stroke="#7d8b98"/>
+<text x="562.0" y="238" text-anchor="middle" class="num">ID 5</text>
+<text x="562.0" y="259" text-anchor="middle" class="tick">50–52.5</text>
+<rect x="610" y="212" width="96" height="60" fill="#eef9ef" stroke="#7d8b98"/>
+<text x="658.0" y="238" text-anchor="middle" class="num">ID 6</text>
+<text x="658.0" y="259" text-anchor="middle" class="tick">52.5–55</text>
+<rect x="706" y="212" width="96" height="60" fill="#d9f2dc" stroke="#7d8b98"/>
+<text x="754.0" y="238" text-anchor="middle" class="num">ID 7</text>
+<text x="754.0" y="259" text-anchor="middle" class="tick">55–57.5</text>
+<rect x="802" y="212" width="96" height="60" fill="#eef9ef" stroke="#7d8b98"/>
+<text x="850.0" y="238" text-anchor="middle" class="num">ID 8</text>
+<text x="850.0" y="259" text-anchor="middle" class="tick">57.5–60</text>
+<rect x="898" y="212" width="96" height="60" fill="#d9f2dc" stroke="#7d8b98"/>
+<text x="946.0" y="238" text-anchor="middle" class="num">ID 9</text>
+<text x="946.0" y="259" text-anchor="middle" class="tick">60–62.5</text>
+<rect x="994" y="212" width="96" height="60" fill="#eef9ef" stroke="#7d8b98"/>
+<text x="1042.0" y="238" text-anchor="middle" class="num">ID 10</text>
+<text x="1042.0" y="259" text-anchor="middle" class="tick">62.5–65</text>
+<rect x="1090" y="212" width="96" height="60" fill="#d9f2dc" stroke="#7d8b98"/>
+<text x="1138.0" y="238" text-anchor="middle" class="num">ID 11</text>
+<text x="1138.0" y="259" text-anchor="middle" class="tick">65–67.5</text>
+<rect x="1186" y="212" width="96" height="60" fill="#eef9ef" stroke="#7d8b98"/>
+<text x="1234.0" y="238" text-anchor="middle" class="num">ID 12</text>
+<text x="1234.0" y="259" text-anchor="middle" class="tick">67.5–70</text>
+<rect x="1282" y="212" width="96" height="60" fill="#d9f2dc" stroke="#7d8b98"/>
+<text x="1330.0" y="238" text-anchor="middle" class="num">ID 13</text>
+<text x="1330.0" y="259" text-anchor="middle" class="tick">70–72.5</text>
+<rect x="1378" y="212" width="96" height="60" fill="#eef9ef" stroke="#7d8b98"/>
+<text x="1426.0" y="238" text-anchor="middle" class="num">ID 14</text>
+<text x="1426.0" y="259" text-anchor="middle" class="tick">72.5–75</text>
+<rect x="1474" y="212" width="96" height="60" fill="#d9f2dc" stroke="#7d8b98"/>
+<text x="1522.0" y="238" text-anchor="middle" class="num">ID 15</text>
+<text x="1522.0" y="259" text-anchor="middle" class="tick">75–77.5</text>
+<rect x="1570" y="212" width="96" height="60" fill="#eef9ef" stroke="#7d8b98"/>
+<text x="1618.0" y="238" text-anchor="middle" class="num">ID 16</text>
+<text x="1618.0" y="259" text-anchor="middle" class="tick">77.5–80</text>
+<line x1="130" y1="274" x2="130" y2="283" stroke="#6b7280"/>
+<text x="130" y="299" text-anchor="middle" class="tick">40 ms</text>
+<line x1="514" y1="274" x2="514" y2="283" stroke="#6b7280"/>
+<text x="514" y="299" text-anchor="middle" class="tick">50 ms</text>
+<line x1="898" y1="274" x2="898" y2="283" stroke="#6b7280"/>
+<text x="898" y="299" text-anchor="middle" class="tick">60 ms</text>
+<line x1="1282" y1="274" x2="1282" y2="283" stroke="#6b7280"/>
+<text x="1282" y="299" text-anchor="middle" class="tick">70 ms</text>
+<line x1="1666" y1="274" x2="1666" y2="283" stroke="#6b7280"/>
+<text x="1666" y="299" text-anchor="middle" class="tick">80 ms</text>
+<text x="18" y="347" class="lab">A₂  天线 A</text>
+<rect x="130" y="312" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="178.0" y="338" text-anchor="middle" class="num">ID 1</text>
+<text x="178.0" y="359" text-anchor="middle" class="tick">80–82.5</text>
+<rect x="226" y="312" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="274.0" y="338" text-anchor="middle" class="num">ID 2</text>
+<text x="274.0" y="359" text-anchor="middle" class="tick">82.5–85</text>
+<rect x="322" y="312" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="370.0" y="338" text-anchor="middle" class="num">ID 3</text>
+<text x="370.0" y="359" text-anchor="middle" class="tick">85–87.5</text>
+<rect x="418" y="312" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="466.0" y="338" text-anchor="middle" class="num">ID 4</text>
+<text x="466.0" y="359" text-anchor="middle" class="tick">87.5–90</text>
+<rect x="514" y="312" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="562.0" y="338" text-anchor="middle" class="num">ID 5</text>
+<text x="562.0" y="359" text-anchor="middle" class="tick">90–92.5</text>
+<rect x="610" y="312" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="658.0" y="338" text-anchor="middle" class="num">ID 6</text>
+<text x="658.0" y="359" text-anchor="middle" class="tick">92.5–95</text>
+<rect x="706" y="312" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="754.0" y="338" text-anchor="middle" class="num">ID 7</text>
+<text x="754.0" y="359" text-anchor="middle" class="tick">95–97.5</text>
+<rect x="802" y="312" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="850.0" y="338" text-anchor="middle" class="num">ID 8</text>
+<text x="850.0" y="359" text-anchor="middle" class="tick">97.5–100</text>
+<rect x="898" y="312" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="946.0" y="338" text-anchor="middle" class="num">ID 9</text>
+<text x="946.0" y="359" text-anchor="middle" class="tick">100–102.5</text>
+<rect x="994" y="312" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="1042.0" y="338" text-anchor="middle" class="num">ID 10</text>
+<text x="1042.0" y="359" text-anchor="middle" class="tick">102.5–105</text>
+<rect x="1090" y="312" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="1138.0" y="338" text-anchor="middle" class="num">ID 11</text>
+<text x="1138.0" y="359" text-anchor="middle" class="tick">105–107.5</text>
+<rect x="1186" y="312" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="1234.0" y="338" text-anchor="middle" class="num">ID 12</text>
+<text x="1234.0" y="359" text-anchor="middle" class="tick">107.5–110</text>
+<rect x="1282" y="312" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="1330.0" y="338" text-anchor="middle" class="num">ID 13</text>
+<text x="1330.0" y="359" text-anchor="middle" class="tick">110–112.5</text>
+<rect x="1378" y="312" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="1426.0" y="338" text-anchor="middle" class="num">ID 14</text>
+<text x="1426.0" y="359" text-anchor="middle" class="tick">112.5–115</text>
+<rect x="1474" y="312" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>
+<text x="1522.0" y="338" text-anchor="middle" class="num">ID 15</text>
+<text x="1522.0" y="359" text-anchor="middle" class="tick">115–117.5</text>
+<rect x="1570" y="312" width="96" height="60" fill="#e9f5fd" stroke="#7d8b98"/>
+<text x="1618.0" y="338" text-anchor="middle" class="num">ID 16</text>
+<text x="1618.0" y="359" text-anchor="middle" class="tick">117.5–120</text>
+<line x1="130" y1="374" x2="130" y2="383" stroke="#6b7280"/>
+<text x="130" y="399" text-anchor="middle" class="tick">80 ms</text>
+<line x1="514" y1="374" x2="514" y2="383" stroke="#6b7280"/>
+<text x="514" y="399" text-anchor="middle" class="tick">90 ms</text>
+<line x1="898" y1="374" x2="898" y2="383" stroke="#6b7280"/>
+<text x="898" y="399" text-anchor="middle" class="tick">100 ms</text>
+<line x1="1282" y1="374" x2="1282" y2="383" stroke="#6b7280"/>
+<text x="1282" y="399" text-anchor="middle" class="tick">110 ms</text>
+<line x1="1666" y1="374" x2="1666" y2="383" stroke="#6b7280"/>
+<text x="1666" y="399" text-anchor="middle" class="tick">120 ms</text>
+<text x="50" y="448" class="lab">单个时隙（放大）</text>
+<rect x="230" y="425" width="270" height="48" fill="#ffe7b1" stroke="#7d8b98"/>
+<rect x="500" y="425" width="358" height="48" fill="#ffb5aa" stroke="#7d8b98"/>
+<rect x="858" y="425" width="572" height="48" fill="#e5e7eb" stroke="#7d8b98"/>
+<text x="365" y="455" text-anchor="middle" class="mini">准备 / 设置延迟 TX</text>
+<text x="679" y="455" text-anchor="middle" class="mini">完整空口约 0.75 ms</text>
+<text x="1144" y="455" text-anchor="middle" class="mini">接收 / 等下一时隙</text>
+<line x1="566" y1="412" x2="566" y2="475" stroke="#ad3434" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="570" y="413" class="tick">RMARKER 0.7 ms</text>
+<text x="230" y="497" text-anchor="middle" class="tick">0</text>
+<text x="500" y="497" text-anchor="middle" class="tick">约 0.56 ms</text>
+<text x="858" y="497" text-anchor="middle" class="tick">约 1.31 ms</text>
+<text x="1430" y="497" text-anchor="middle" class="tick">2.5 ms</text>
+
+<text x="50" y="610" class="lab">UWB 空口帧（展开）</text>
+<text x="1430" y="548" text-anchor="end" class="sub">总计约 746 µs · 宽度按时长比例</text>
+<rect x="230" y="578" width="210" height="66" fill="#abd9f3" stroke="#66788a"/>
+<rect x="440" y="578" width="13" height="66" fill="#4f9ac8" stroke="#66788a"/>
+<rect x="453" y="578" width="210" height="66" fill="#d9c5f4" stroke="#66788a"/>
+<rect x="663" y="578" width="35" height="66" fill="#f9d39c" stroke="#66788a"/>
+<rect x="698" y="578" width="732" height="66" fill="#f6c4bc" stroke="#66788a"/>
+<text x="335" y="603" text-anchor="middle" class="num">前导码 · 128 符号</text>
+<text x="335" y="629" text-anchor="middle" class="tick">约 130 µs</text>
+<text x="558" y="603" text-anchor="middle" class="num">STS · 128 符号</text>
+<text x="558" y="629" text-anchor="middle" class="tick">约 130 µs</text>
+<text x="1064" y="603" text-anchor="middle" class="num">数据帧 382 B + FCS 2 B + 纠错位</text>
+<text x="1064" y="629" text-anchor="middle" class="tick">约 455 µs</text>
+<line x1="446.5" y1="558" x2="446.5" y2="576" stroke="#45647a" stroke-width="2"/>
+<text x="446.5" y="554" text-anchor="middle" class="tick">SFD · 8 符号 · 约 8 µs</text>
+<line x1="680.5" y1="558" x2="680.5" y2="576" stroke="#a87632" stroke-width="2"/>
+<text x="680.5" y="554" text-anchor="middle" class="tick">PHR · 约 22 µs</text>
+<line x1="453" y1="576" x2="453" y2="651" stroke="#ad3434" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="453" y="676" text-anchor="middle" class="tick">RMARKER</text>
+<text x="230" y="676" text-anchor="middle" class="tick">空口开始</text>
+<text x="1430" y="676" text-anchor="middle" class="tick">空口结束</text>
+<text x="230" y="710" class="sub">注：图中空口时长为理论估算；700 µs 提前量需在目标板实测验证。</text>
+
+<line x1="50" y1="744" x2="1750" y2="744" stroke="#d1d5db" stroke-width="2"/>
+<text x="50" y="780" class="title">三轮滑动窗口：距离与角度</text>
+<text x="50" y="807" class="sub">A / B 是本机接收天线；空口帧结构相同。收齐 A₀–B₁–A₂ 后，在下一轮开始计算中心轮 B₁；窗口每 40 ms 前移一轮。</text>
+<rect x="230" y="832" width="370" height="65" rx="8" fill="#d9edfb" stroke="#7d8b98"/>
+<rect x="715" y="832" width="370" height="65" rx="8" fill="#e6f5e8" stroke="#7d8b98"/>
+<rect x="1200" y="832" width="370" height="65" rx="8" fill="#d9edfb" stroke="#7d8b98"/>
+<text x="415" y="857" text-anchor="middle" class="lab">A₀ · 接收天线 A</text>
+<text x="415" y="881" text-anchor="middle" class="tick">时间戳矩阵 R₀ / 相位 φA₀</text>
+<text x="900" y="857" text-anchor="middle" class="lab">B₁ · 接收天线 B（中心轮）</text>
+<text x="900" y="881" text-anchor="middle" class="tick">时间戳矩阵 R₁ / 相位 φB₁</text>
+<text x="1385" y="857" text-anchor="middle" class="lab">A₂ · 接收天线 A</text>
+<text x="1385" y="881" text-anchor="middle" class="tick">时间戳矩阵 R₂ / 相位 φA₂</text>
+<line x1="605" y1="864" x2="700" y2="864" stroke="#65758b" stroke-width="3"/>
+<polygon points="700,864 688,857 688,871" fill="#65758b"/>
+<line x1="1090" y1="864" x2="1185" y2="864" stroke="#65758b" stroke-width="3"/>
+<polygon points="1185,864 1173,857 1173,871" fill="#65758b"/>
+<text x="50" y="966" class="lab">距离</text>
+<rect x="230" y="932" width="305" height="58" rx="7" fill="#e5f2fb" stroke="#7d8b98"/>
+<rect x="610" y="932" width="285" height="58" rx="7" fill="#e5f2fb" stroke="#7d8b98"/>
+<rect x="970" y="932" width="285" height="58" rx="7" fill="#e5f2fb" stroke="#7d8b98"/>
+<rect x="1330" y="932" width="320" height="58" rx="7" fill="#e5f2fb" stroke="#7d8b98"/>
+<text x="382" y="968" text-anchor="middle" class="mini">三轮双向 TX/RX 时间戳</text>
+<text x="752" y="968" text-anchor="middle" class="mini">9 个 DS-TWR 候选</text>
+<text x="1112" y="968" text-anchor="middle" class="mini">有效值取中位数</text>
+<text x="1490" y="968" text-anchor="middle" class="mini">距离校准并输出</text>
+<text x="572" y="970" text-anchor="middle" class="lab">→</text>
+<text x="932" y="970" text-anchor="middle" class="lab">→</text>
+<text x="1292" y="970" text-anchor="middle" class="lab">→</text>
+<text x="50" y="1041" class="lab">角度</text>
+<rect x="230" y="1007" width="305" height="58" rx="7" fill="#f1e8fb" stroke="#7d8b98"/>
+<rect x="610" y="1007" width="285" height="58" rx="7" fill="#f1e8fb" stroke="#7d8b98"/>
+<rect x="970" y="1007" width="285" height="58" rx="7" fill="#f1e8fb" stroke="#7d8b98"/>
+<rect x="1330" y="1007" width="320" height="58" rx="7" fill="#f1e8fb" stroke="#7d8b98"/>
+<text x="382" y="1043" text-anchor="middle" class="mini">A₀/A₂ 相位差解回绕</text>
+<text x="752" y="1043" text-anchor="middle" class="mini">插值到 B₁ 的接收时刻</text>
+<text x="1112" y="1043" text-anchor="middle" class="mini">与 B₁ 相位配对、校准</text>
+<text x="1490" y="1043" text-anchor="middle" class="mini">方位角 / 俯仰角输出</text>
+<text x="572" y="1045" text-anchor="middle" class="lab">→</text>
+<text x="932" y="1045" text-anchor="middle" class="lab">→</text>
+<text x="1292" y="1045" text-anchor="middle" class="lab">→</text>
+<text x="230" y="1091" class="sub">插值：α = Δt(B₁,A₀) / Δt(A₂,A₀)，φA₁ = wrap(φA₀ + α × wrap(φA₂ − φA₀))。</text>
+<text x="230" y="1117" class="sub">下一窗口 B₁–A₂–B₃ 对称处理；外侧缺一轮时用两轮降级，中心轮缺失则不输出角度。相位与方位角均处理回绕。</text>
+</svg>

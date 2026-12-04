@@ -1,5 +1,7 @@
 # PPS MAC migration on THUMAC
 
+See [the slot, air-frame and three-round calculation diagram](pps_mac_slots.svg).
+
 ## Air protocol and timing
 
 - The transmitted structure follows PPS `thmts_ranging_packet_t` field order and sizes. Only `rx_stamp_list` grows from 9 to 15 entries for 16 transmitters. The packet is 382 bytes, plus the DW3000 two byte FCS. `user_data[266]`, `master_pps_time`, `rx_stamp_bitmap`, and `RSV` remain zero. Slot, frame, subframe and group IDs are zero based; the last three are zero in the single frame, single subframe, single group configuration.
