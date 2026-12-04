@@ -11,6 +11,7 @@
 uint8_t cmds_buff[2048];
 ring_buf_t uart_ring_buf;
 static volatile uint8_t ota_requested;
+static volatile uint8_t deviceid_reboot_requested;
 uint8_t software[60] = "SOFTWARE VERSION a-t-nRF52840-000.01.04-dev-bi303\r\n";
 
 extern thuwb_platform_filesystem_t thuwb_platform_filesystem;
@@ -218,16 +219,28 @@ uint8_t cmd_deviceid(uint8_t argc, char* argv[])
 		uint8_t ret = 0;
 		ret += isFloat(argv[1],&par1);
 		if(!ret){
+			short new_id;
 			read_uwb_config();
             if (par1 < 1 || par1 > 16 || par1 != (short)par1)
                 return B_CMD_RET_FAIL;
-			uwb_config.id = (short)par1;
+			new_id = (short)par1;
+			uwb_config.id = new_id;
 			wirte_uwb_config();
+			/* Reopen the file so a failed write cannot trigger a reboot. */
+			uwb_config.id = 0;
+			read_uwb_config();
+			if (uwb_config.id != new_id) return B_CMD_RET_FAIL;
+			deviceid_reboot_requested = 1U;
 		}else return B_CMD_RET_FAIL;
         
     } else return B_CMD_RET_FAIL;
     
     return B_CMD_RET_PASS;
+}
+
+uint8_t cmd_deviceid_reboot_requested(void)
+{
+    return deviceid_reboot_requested;
 }
 
 uint8_t cmd_sofeware(uint8_t argc, char* argv[])

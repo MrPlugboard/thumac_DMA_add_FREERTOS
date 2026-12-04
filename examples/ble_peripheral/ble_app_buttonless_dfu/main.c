@@ -513,6 +513,8 @@ static void uart_cmd_task(void *arg)
 {
     uint8 buf[COMM_PKG_MIN_SIZE << 2];
     uint16 len;
+    TickType_t reboot_wait_start = 0;
+    uint8_t reboot_waiting = 0;
 #if ENABLE_UART_DIAGNOSTIC_OUTPUT
     TickType_t last_diag = xTaskGetTickCount();
 #endif
@@ -527,6 +529,16 @@ static void uart_cmd_task(void *arg)
             thuwb_platform_host_port.put(len, buf);
         if (cmd_open_flag) cmds_task();
         else parse_comm_package(&uart_ring_buf, rand_rgrsp_comm_put_package);
+        if (cmd_deviceid_reboot_requested()) {
+            if (!reboot_waiting) {
+                reboot_wait_start = xTaskGetTickCount();
+                reboot_waiting = 1U;
+            }
+            /* The command parser queues CMD PASS after the ID is saved. */
+            if ((thuwb_platform_host_port.tx_idle && thuwb_platform_host_port.tx_idle()) ||
+                (TickType_t)(xTaskGetTickCount() - reboot_wait_start) >= pdMS_TO_TICKS(500))
+                NVIC_SystemReset();
+        }
         if (cmd_ota_requested()) ota_start_application_ble();
 #if ENABLE_UART_DIAGNOSTIC_OUTPUT
         if ((TickType_t)(xTaskGetTickCount() - last_diag) >= pdMS_TO_TICKS(1000)) {
@@ -705,7 +717,6 @@ int main(void)
 //	rand_rgrsp_start( DEV_ID );
 
 	read_uwb_config();
-	uwb_config.id=9;
 	uwb_config.aoaOffset=90;  //offset
 float matlab_aoa[360] = {
 -270.0, -269.0, -268.0, -267.0, -266.0, -265.0, -263.5, -262.8, -262.0, -261.5,
