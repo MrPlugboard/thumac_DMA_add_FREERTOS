@@ -13,6 +13,10 @@
 #include "thuwb_chip.h"
 #include "thumac_diag.h"
 
+#if ENABLE_TASK_TIMING
+#include "thumac_profile.h"
+#endif
+
 #define PPS_TICKS_PER_US 63897.6
 #define PPS_SLOT_TICKS 159744000ULL
 #define PPS_PREP_TICKS 44728320ULL
@@ -373,9 +377,15 @@ static void report_results(uint32_t center_seq)
 void pps_mac_task(void *arg)
 {
     uint8_t id;
+#if ENABLE_TASK_TIMING
+    thumac_profile_sample_t init_start;
+#endif
     (void)arg;
     if (uwb_config.id < 1 || uwb_config.id > PPS_MAC_NODES)
         vTaskSuspend(NULL);
+#if ENABLE_TASK_TIMING
+    init_start = thumac_profile_uwb_begin();
+#endif
     id = (uint8_t)uwb_config.id;
     calc_task = xTaskGetCurrentTaskHandle();
     pps_core_init(&mac_core, id - 1U);
@@ -396,8 +406,14 @@ void pps_mac_task(void *arg)
         thuwb_platform_timer.us_to_tick(thuwb_platform_timer.private,
                                         PPS_MAC_SLOT_US - PPS_MAC_PREP_US));
     thuwb_platform_timer.start(thuwb_platform_timer.private);
+#if ENABLE_TASK_TIMING
+    thumac_profile_uwb_end(&thumac_profile.uwb_init, init_start);
+#endif
     for (;;) {
         uint32_t seq;
+#if ENABLE_TASK_TIMING
+        thumac_profile_sample_t calc_start;
+#endif
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         if (cmd_ota_requested()) {
             thuwb_platform_timer.pause(thuwb_platform_timer.private);
@@ -411,6 +427,12 @@ void pps_mac_task(void *arg)
         seq = pending_center_seq;
         if (seq == 0 || seq <= last_reported_center) continue;
         last_reported_center = seq;
+#if ENABLE_TASK_TIMING
+        calc_start = thumac_profile_uwb_begin();
+#endif
         report_results(seq);
+#if ENABLE_TASK_TIMING
+        thumac_profile_uwb_end(&thumac_profile.pps_calc, calc_start);
+#endif
     }
 }

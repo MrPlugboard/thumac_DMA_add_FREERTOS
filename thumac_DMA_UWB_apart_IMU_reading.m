@@ -4,6 +4,7 @@ durationSeconds = 30;        % Live serial capture time
 baudRate = 460800;
 fileDurationSeconds = [];    % Old file without .mat: set actual capture time here
 plotNeighbors = true;        % Show and save neighbor distribution chart
+plotImu = true;              % Show accelerometer and gyroscope time series
 
 % Results are printed below and remain in the workspace as "result".
     scriptDir = fileparts(mfilename('fullpath'));
@@ -114,6 +115,7 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
     result.source = source;
     result.capture_file = captureFile;
     result.neighbors = thumac_neighbor_stats(result.uwb);
+    result.profile_window = thumac_profile_window(result.profile);
     result.neighbor_plot_file = '';
     if ~isempty(captureDurationSeconds)
         result.frequency = thumac_measure_frequency(result, ...
@@ -124,9 +126,9 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
 
     s = result.stats;
     fprintf('\n=== THUMAC UART result ===\n');
-    fprintf('Raw bytes: %d | IMU: %d | UWB: %d | diagnostics: %d\n', ...
+    fprintf('Raw bytes: %d | IMU: %d | UWB: %d | diagnostics: %d | timing: %d\n', ...
         result.raw_byte_count, s.imu_packet_num, s.uwb_packet_num, ...
-        s.diag_packet_num);
+        s.diag_packet_num, s.profile_packet_num);
     fprintf('Checksum errors: %d | Bad length/type: %d/%d | Skipped bytes: %d | Partial tail: %d\n', ...
         s.crc_errors, s.invalid_length, s.invalid_type, ...
         s.discarded_bytes, s.incomplete_tail_bytes);
@@ -139,6 +141,10 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
     if s.diag_packet_num > 0
         fprintf('Diagnostic sequence: estimated missing %d, duplicates %d\n', ...
             s.diag_missing_estimate, s.diag_duplicate_ids);
+    end
+    if s.profile_packet_num > 0
+        fprintf('Timing sequence: estimated missing %d, duplicates %d\n', ...
+            s.profile_missing_estimate, s.profile_duplicate_ids);
     end
     if isempty(result.frequency)
         fprintf('Frequency unavailable: set fileDurationSeconds at the top for old files.\n');
@@ -216,6 +222,13 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
             fprintf('Neighbor chart: %s\n', plotFile);
         catch plotError
             warning('THUMAC:Plot', 'Could not draw neighbor chart: %s', plotError.message);
+        end
+    end
+    if plotImu && ~isempty(result.imu)
+        try
+            draw_imu_series(result.imu, result.frequency);
+        catch plotError
+            warning('THUMAC:Plot', 'Could not draw IMU chart: %s', plotError.message);
         end
     end
     if numel(result.diag) >= 2
@@ -301,9 +314,101 @@ plotNeighbors = true;        % Show and save neighbor distribution chart
     elseif numel(result.diag) == 1
         fprintf('One diagnostic snapshot captured; use a longer capture for counter differences.\n');
     end
+    if ~isempty(result.profile)
+        profile = result.profile(end);
+        if profile.version >= 2 && result.profile_window.available
+            window = result.profile_window;
+            fprintf('FreeRTOS task time over %.2f s between %d snapshots (weighted by calls):\n', ...
+                window.window_seconds, window.snapshot_count);
+            fprintf('  Other tasks excluded; interrupts returning to the same task remain included.\n');
+            names = fieldnames(window.slots);
+            for k = 1:numel(names)
+                slot = window.slots.(names{k});
+                if slot.calls == 0
+                    fprintf('  %-11s no samples in this window\n', names{k});
+                    continue;
+                end
+                bootSlot = profile.(names{k});
+                fprintf('  %-11s n=%.0f, mean %.1f us, task-switched %.1f%% | since-boot min/max %.1f/%.1f us\n', ...
+                    names{k}, slot.calls, slot.mean_us, ...
+                    slot.task_switched_percent, ...
+                    double(bootSlot.min_cycles) / 64, ...
+                    double(bootSlot.max_cycles) / 64);
+            end
+            if profile.version >= 3
+                fprintf('  %-11s total %.3f s | %.2f%% of window\n', ...
+                    'idle', window.idle_seconds, window.idle_percent);
+            end
+        else
+            if profile.version >= 2
+                fprintf('Task timing needs at least two snapshots from the same boot; captured %d.\n', ...
+                    numel(result.profile));
+            else
+                fprintf('Task/IRQ wall-span timing since boot (%d snapshots, 64 MHz):\n', ...
+                    numel(result.profile));
+                names = {'uwb_init', 'aoa', 'imu', 'uwb_report', ...
+                    'uart_cmd', 'uwb_irq', 'timer0', 'timer1'};
+                for k = 1:numel(names)
+                    slot = profile.(names{k});
+                    if slot.calls == 0
+                        fprintf('  %-11s no samples\n', names{k});
+                        continue;
+                    end
+                    fprintf('  %-11s n=%u, mean %.1f us, min/max %.1f/%.1f us', ...
+                        names{k}, slot.calls, ...
+                        double(slot.total_cycles) / double(slot.calls) / 64, ...
+                        double(slot.min_cycles) / 64, double(slot.max_cycles) / 64);
+                    if k <= 5
+                        fprintf(', task-switched %.1f%%\n', ...
+                            100 * double(slot.task_switched_calls) / double(slot.calls));
+                    else
+                        fprintf(' (IRQ)\n');
+                    end
+                end
+            end
+        end
+    end
     if result.both_streams_present
         fprintf('Both IMU and UWB frames were decoded. Inspect values and error counters above.\n');
     else
         fprintf('One or both frame types were absent in this capture.\n');
     end
     fprintf('Raw capture: %s\n', result.capture_file);
+
+function draw_imu_series(imu, frequency)
+    hasCaptureTimes = ~isempty(frequency) && ~isempty(frequency.imu.frame_times_seconds);
+    if hasCaptureTimes
+        x = frequency.imu.frame_times_seconds;
+        xLabel = 'Time since capture start (s)';
+    else
+        x = (1:numel(imu))';
+        xLabel = 'IMU frame number';
+    end
+
+    acceleration = double([[imu.raw_acc_x]; [imu.raw_acc_y]; [imu.raw_acc_z]]).';
+    angularRate = double([[imu.raw_gyr_x]; [imu.raw_gyr_y]; [imu.raw_gyr_z]]).';
+    imuFigure = figure('Name', 'THUMAC IMU time series', ...
+        'NumberTitle', 'off', 'Color', 'w');
+
+    accAxes = subplot(2, 1, 1, 'Parent', imuFigure);
+    plot(accAxes, x, acceleration(:, 1), '.-', x, acceleration(:, 2), '.-', ...
+        x, acceleration(:, 3), '.-', 'MarkerSize', 3);
+    title(accAxes, 'Accelerometer');
+    ylabel(accAxes, 'Raw counts');
+    legend(accAxes, {'X', 'Y', 'Z'}, 'Location', 'best');
+    grid(accAxes, 'on');
+
+    gyroAxes = subplot(2, 1, 2, 'Parent', imuFigure);
+    plot(gyroAxes, x, angularRate(:, 1), '.-', x, angularRate(:, 2), '.-', ...
+        x, angularRate(:, 3), '.-', 'MarkerSize', 3);
+    title(gyroAxes, 'Gyroscope');
+    xlabel(gyroAxes, xLabel);
+    ylabel(gyroAxes, 'Raw counts');
+    legend(gyroAxes, {'X', 'Y', 'Z'}, 'Location', 'best');
+    grid(gyroAxes, 'on');
+
+    linkaxes([accAxes, gyroAxes], 'x');
+    if hasCaptureTimes
+        xlim(gyroAxes, [0, frequency.capture_duration_seconds]);
+    end
+end

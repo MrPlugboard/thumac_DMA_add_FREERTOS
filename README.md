@@ -16,6 +16,9 @@
 当前固件默认不发送诊断帧；如需诊断数据，将
 `examples/ble_peripheral/ble_app_buttonless_dfu/main.c` 中的
 `ENABLE_UART_DIAGNOSTIC_OUTPUT` 改为 `1` 并重新编译烧录。
+任务计时默认关闭。在 `external/freertos/config/FreeRTOSConfig.h` 中将
+`ENABLE_TASK_TIMING` 改为 `1` 后，同一 MATLAB 入口可解析 `0x39` 任务计时帧，并显示
+PPS 每轮计算、其他任务处理和 Idle 占比。测量范围见 `TIMING_INVESTIGATION.md`。
 
 在 MATLAB R2019b 或更新版本中打开 `thumac_DMA_UWB_apart_IMU_reading.m`，
 只修改文件开头的 `source`（串口号，例如 `COM5`）和 `durationSeconds`（默认 30 秒），
@@ -37,7 +40,7 @@ AoA 在当前 544 字节 UWB 报文中是有符号角度（约 −180° 到 180�
 采集使用 460800、8N1、无流控；原始字节和接收时间分别保存为当前目录下的
 `thumac_capture_日期时间.bin` 和同名 `.bin.mat`。建议连续采集至少 30 秒，
 程序会按实际采集时长报告有效 IMU/UWB 帧的平均频率，并统计完整 1 秒窗口中的
-最小、平均、最大帧数及低于目标的窗口数（IMU 100 Hz，UWB 10 Hz）。离线重放时，
+最小、平均、最大帧数及低于目标的窗口数（IMU 100 Hz，PPS LEGACY UWB 25 Hz）。离线重放时，
 把文件开头的 `source` 改为 `.bin`、`.txt` 或 `.hex` 路径，再点击运行。
 新采集的 `.bin.mat` 会自动提供时间信息；旧文件只有在确知采集时长时才填写
 `fileDurationSeconds`，否则程序只检查消息格式。
@@ -57,8 +60,7 @@ UART 丢帧，并打印异常秒。版本 2 额外记录 TIMER1 比较事件至�
 耗时使用 nRF52840 的 64 MHz CPU 周期计数器，日志发送在低优先级任务中完成。
 MATLAB 入口兼容旧版 92 字节诊断帧；旧固件没有诊断帧时照常解析 IMU/UWB。
 当前固件让 DW3000 芯片中断在 GPIOTE 中断内直接处理；
-UWB 初始化由 `uwb_calc` 任务在启动时执行，之后该任务只做 AoA 计算；没有独立的
-`uwb_mac` 任务。硬件定时器回调、IMU、UWB 上报和串口任务保持原样。
+PPS 初始化由 `uwb_calc` 任务在启动时执行。之后该任务等待轮次通知，批量计算邻居的测距和 AoA。
 若 UWB 帧率下降，可打开诊断帧检查 `timer_tx_failures` 和 `rx_timeouts`。
 当前不再使用 UWB 事件队列，所以
 `max_chip_queue_cycles` 和 `uwb_event_overflow` 固定为 0。

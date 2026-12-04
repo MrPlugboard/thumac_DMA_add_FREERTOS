@@ -71,6 +71,13 @@
 #include "queue.h"
 #include "semphr.h"
 
+#if ENABLE_TASK_TIMING
+#include "thumac_profile.h"
+#define PROFILE_TASK_HANDLE(handle) (&(handle))
+#else
+#define PROFILE_TASK_HANDLE(handle) NULL
+#endif
+
 #define ENABLE_IMU_UART_OUTPUT 1
 #define ENABLE_UWB_UART_OUTPUT 1
 #define ENABLE_UART_DIAGNOSTIC_OUTPUT 0
@@ -326,6 +333,76 @@ static nrf_drv_timer_t nrf_timer_for_IMU_uarte = NRF_DRV_TIMER_INSTANCE( 2 );
 static SemaphoreHandle_t imu_tick;
 volatile uint32_t uwb_event_overflow;
 thumac_diag_counters_t thumac_diag;
+#if ENABLE_TASK_TIMING
+thumac_profile_t thumac_profile = {
+    .uwb_init = {.min_cycles = UINT32_MAX},
+    .pps_calc = {.min_cycles = UINT32_MAX},
+    .imu = {.min_cycles = UINT32_MAX},
+    .uwb_report = {.min_cycles = UINT32_MAX},
+    .uart_cmd = {.min_cycles = UINT32_MAX}
+};
+static TaskHandle_t uwb_calc_handle, imu_handle, uwb_report_handle, uart_cmd_handle;
+static thumac_profile_task_clock_t uwb_calc_clock, imu_clock;
+static thumac_profile_task_clock_t uwb_report_clock, uart_cmd_clock;
+static thumac_profile_task_clock_t idle_clock;
+static TaskHandle_t idle_handle;
+static uintptr_t previous_task;
+static volatile uint32_t task_switch_count;
+
+static thumac_profile_task_clock_t *profile_clock_for(uintptr_t task)
+{
+    if (task == (uintptr_t)uwb_calc_handle) return &uwb_calc_clock;
+    if (task == (uintptr_t)imu_handle) return &imu_clock;
+    if (task == (uintptr_t)uwb_report_handle) return &uwb_report_clock;
+    if (task == (uintptr_t)uart_cmd_handle) return &uart_cmd_clock;
+    /* FreeRTOS creates the Idle task when starting the scheduler. */
+    if (idle_handle == NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
+        idle_handle = xTaskGetIdleTaskHandle();
+    if (idle_handle != NULL && task == (uintptr_t)idle_handle) return &idle_clock;
+    return NULL;
+}
+
+void thumac_profile_switch_out(uintptr_t task)
+{
+    thumac_profile_task_clock_t *clock = profile_clock_for(task);
+    previous_task = task;
+    if (clock)
+        clock->total_cycles += (uint32_t)(DWT->CYCCNT - clock->started_cycles);
+}
+
+void thumac_profile_switch_in(uintptr_t task)
+{
+    thumac_profile_task_clock_t *clock = profile_clock_for(task);
+    if (previous_task != task) ++task_switch_count;
+    if (clock) clock->started_cycles = DWT->CYCCNT;
+}
+
+static uint64_t profile_task_now(thumac_profile_task_clock_t *clock)
+{
+    uint64_t total;
+    taskENTER_CRITICAL();
+    /* The first task can start before the scheduler calls SWITCHED_IN. */
+    if (clock->started_cycles == 0U) clock->started_cycles = DWT->CYCCNT;
+    total = clock->total_cycles + (uint32_t)(DWT->CYCCNT - clock->started_cycles);
+    taskEXIT_CRITICAL();
+    return total;
+}
+
+thumac_profile_sample_t thumac_profile_uwb_begin(void)
+{
+    thumac_profile_sample_t start;
+    start.switches = task_switch_count;
+    start.cycles = profile_task_now(&uwb_calc_clock);
+    return start;
+}
+
+void thumac_profile_uwb_end(thumac_profile_slot_t *slot, thumac_profile_sample_t start)
+{
+    uint64_t elapsed = profile_task_now(&uwb_calc_clock) - start.cycles;
+    thumac_profile_record(slot, elapsed, task_switch_count != start.switches);
+}
+#endif
+
 static void uwb_irq_from_isr(void)
 {
     thumac_diag.chip_irq_events++;
@@ -358,9 +435,10 @@ static void IMU_uarte_timer_init()
 {
 		uint32_t time_ms=UARTE_IMU_TIME_MS;
 		uint32_t time_ticks;
-		time_ticks = nrfx_timer_ms_to_ticks(&nrf_timer_for_IMU_uarte,time_ms);
 		nrf_drv_timer_config_t timer_cfg = NRF_DRV_TIMER_DEFAULT_CONFIG;
 		nrf_drv_timer_init( &nrf_timer_for_IMU_uarte, &timer_cfg, IMU_uarte_timer_event_handler );
+		/* Convert using the prescaler configured by timer initialization. */
+		time_ticks = nrfx_timer_ms_to_ticks(&nrf_timer_for_IMU_uarte,time_ms);
 		nrfx_timer_extended_compare(&nrf_timer_for_IMU_uarte, NRF_TIMER_CC_CHANNEL0, time_ticks, NRF_TIMER_SHORT_COMPARE0_CLEAR_MASK, true); 
 }
 
@@ -376,21 +454,42 @@ static void uwb_calc_task(void *arg)
 }
 static void imu_task(void *arg)
 {
+#if ENABLE_TASK_TIMING
+    uint64_t started_cycles;
+    uint32_t started_switches;
+#endif
     (void)arg;
     IMU_TIMER_START();
     for (;;) {
         if (xSemaphoreTake(imu_tick, portMAX_DELAY) == pdTRUE) {
             if (cmd_ota_requested()) vTaskSuspend(NULL);
+#if ENABLE_TASK_TIMING
+            started_switches = task_switch_count;
+            started_cycles = profile_task_now(&imu_clock);
+#endif
             get_imu_data(thuwb_platform_host_port.put);
+#if ENABLE_TASK_TIMING
+            thumac_profile_record(&thumac_profile.imu,
+                                  profile_task_now(&imu_clock) - started_cycles,
+                                  task_switch_count != started_switches);
+#endif
         }
     }
 }
 static void uwb_report_task(void *arg)
 {
+#if ENABLE_TASK_TIMING
+    uint64_t started_cycles;
+    uint32_t started_switches;
+#endif
     (void)arg;
     for (;;) {
         if (cmd_ota_requested()) vTaskSuspend(NULL);
         if (uwb_report_check_ready()) {
+#if ENABLE_TASK_TIMING
+            started_switches = task_switch_count;
+            started_cycles = profile_task_now(&uwb_report_clock);
+#endif
             thumac_diag.report_calls++;
 #ifndef USE_BLE
             uwb_report_fillin_remains_and_send(SELECT_MSG_TYPE,
@@ -399,6 +498,11 @@ static void uwb_report_task(void *arg)
             uwb_report_fillin_remains_and_send(SELECT_MSG_TYPE,
                 (ENABLE_UWB_UART_OUTPUT && resswitch) ? ble_or_uart_printf : NULL);
             if (ENABLE_UWB_UART_OUTPUT) tx_ble_handler();
+#endif
+#if ENABLE_TASK_TIMING
+            thumac_profile_record(&thumac_profile.uwb_report,
+                                  profile_task_now(&uwb_report_clock) - started_cycles,
+                                  task_switch_count != started_switches);
 #endif
         }
         vTaskDelay(1);
@@ -481,6 +585,64 @@ static void thumac_diag_send(void)
 }
 #endif
 
+#if ENABLE_TASK_TIMING
+static void thumac_profile_put_u32(uint8_t *dst, uint32_t value)
+{
+    dst[0] = (uint8_t)value;
+    dst[1] = (uint8_t)(value >> 8);
+    dst[2] = (uint8_t)(value >> 16);
+    dst[3] = (uint8_t)(value >> 24);
+}
+
+static void thumac_profile_send(void)
+{
+    const thumac_profile_slot_t *slots[THUMAC_PROFILE_SLOT_COUNT] = {
+        &thumac_profile.uwb_init, &thumac_profile.pps_calc,
+        &thumac_profile.imu, &thumac_profile.uwb_report,
+        &thumac_profile.uart_cmd
+    };
+    uint32_t words[THUMAC_PROFILE_WORD_COUNT];
+    uint8_t frame[THUMAC_PROFILE_FRAME_SIZE];
+    uint64_t idle_cycles;
+    uint32_t i, checksum = 0;
+    static uint8_t sequence;
+
+    /* Interrupts and task switches cannot change a slot during this copy. */
+    taskENTER_CRITICAL();
+    words[0] = THUMAC_PROFILE_VERSION;
+    words[1] = xTaskGetTickCount();
+    for (i = 0; i < THUMAC_PROFILE_SLOT_COUNT; ++i) {
+        uint32_t first = 2U + i * THUMAC_PROFILE_WORDS_PER_SLOT;
+        uint64_t total = slots[i]->total_cycles;
+        words[first] = slots[i]->calls;
+        words[first + 1U] = (uint32_t)total;
+        words[first + 2U] = (uint32_t)(total >> 32);
+        words[first + 3U] = slots[i]->min_cycles;
+        words[first + 4U] = slots[i]->max_cycles;
+        words[first + 5U] = slots[i]->task_switched_calls;
+    }
+    /* The UART task is current, so the Idle task's latest slice is complete. */
+    idle_cycles = idle_clock.total_cycles;
+    words[THUMAC_PROFILE_IDLE_WORD_INDEX] = (uint32_t)idle_cycles;
+    words[THUMAC_PROFILE_IDLE_WORD_INDEX + 1U] = (uint32_t)(idle_cycles >> 32);
+    taskEXIT_CRITICAL();
+
+    frame[0] = 0xeb;
+    frame[1] = 0x90;
+    frame[2] = (uint8_t)(THUMAC_PROFILE_FRAME_SIZE - 4U);
+    frame[3] = (uint8_t)((THUMAC_PROFILE_FRAME_SIZE - 4U) >> 8);
+    for (i = 0; i < THUMAC_PROFILE_WORD_COUNT; ++i)
+        thumac_profile_put_u32(&frame[4U + 4U * i], words[i]);
+    frame[THUMAC_PROFILE_FRAME_SIZE - 4U] = THUMAC_PROFILE_TYPE;
+    frame[THUMAC_PROFILE_FRAME_SIZE - 3U] = 1;
+    frame[THUMAC_PROFILE_FRAME_SIZE - 2U] = sequence++;
+    for (i = 2; i < THUMAC_PROFILE_FRAME_SIZE - 1U; ++i)
+        checksum += frame[i];
+    frame[THUMAC_PROFILE_FRAME_SIZE - 1U] = (uint8_t)checksum;
+    thuwb_platform_host_port.put(sizeof(frame), frame);
+}
+#endif
+
 static void ota_start_application_ble(void)
 {
     TickType_t started = xTaskGetTickCount();
@@ -516,8 +678,17 @@ static void uart_cmd_task(void *arg)
 #if ENABLE_UART_DIAGNOSTIC_OUTPUT
     TickType_t last_diag = xTaskGetTickCount();
 #endif
+#if ENABLE_TASK_TIMING
+    uint64_t started_cycles;
+    uint32_t started_switches;
+    TickType_t last_profile = xTaskGetTickCount();
+#endif
     (void)arg;
     for (;;) {
+#if ENABLE_TASK_TIMING
+        started_switches = task_switch_count;
+        started_cycles = profile_task_now(&uart_cmd_clock);
+#endif
         taskENTER_CRITICAL();
         len = ring_buf_len(&rand_rgrsp_comm_dout_ringbuffer);
         if (len > sizeof(buf)) len = sizeof(buf);
@@ -528,10 +699,21 @@ static void uart_cmd_task(void *arg)
         if (cmd_open_flag) cmds_task();
         else parse_comm_package(&uart_ring_buf, rand_rgrsp_comm_put_package);
         if (cmd_ota_requested()) ota_start_application_ble();
+#if ENABLE_TASK_TIMING
+        thumac_profile_record(&thumac_profile.uart_cmd,
+                              profile_task_now(&uart_cmd_clock) - started_cycles,
+                              task_switch_count != started_switches);
+#endif
 #if ENABLE_UART_DIAGNOSTIC_OUTPUT
         if ((TickType_t)(xTaskGetTickCount() - last_diag) >= pdMS_TO_TICKS(1000)) {
             last_diag = xTaskGetTickCount();
             thumac_diag_send();
+        }
+#endif
+#if ENABLE_TASK_TIMING
+        if ((TickType_t)(xTaskGetTickCount() - last_profile) >= pdMS_TO_TICKS(1000)) {
+            last_profile = xTaskGetTickCount();
+            thumac_profile_send();
         }
 #endif
         vTaskDelay(1);
@@ -545,10 +727,10 @@ static void start_tasks(void)
     APP_ERROR_CHECK(imu_tick ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
     spim1_rtos_init();
     rand_rgrsp_comm_rtos_init();
-    APP_ERROR_CHECK(xTaskCreate(uwb_calc_task, "uwb_calc", 1024, NULL, 5, NULL) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
-    APP_ERROR_CHECK(xTaskCreate(imu_task, "imu", 384, NULL, 3, NULL) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
-    APP_ERROR_CHECK(xTaskCreate(uwb_report_task, "uwb_report", 384, NULL, 2, NULL) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
-    APP_ERROR_CHECK(xTaskCreate(uart_cmd_task, "uart_cmd", 768, NULL, 1, NULL) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
+    APP_ERROR_CHECK(xTaskCreate(uwb_calc_task, "uwb_calc", 1024, NULL, 5, PROFILE_TASK_HANDLE(uwb_calc_handle)) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
+    APP_ERROR_CHECK(xTaskCreate(imu_task, "imu", 384, NULL, 3, PROFILE_TASK_HANDLE(imu_handle)) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
+    APP_ERROR_CHECK(xTaskCreate(uwb_report_task, "uwb_report", 384, NULL, 2, PROFILE_TASK_HANDLE(uwb_report_handle)) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
+    APP_ERROR_CHECK(xTaskCreate(uart_cmd_task, "uart_cmd", 768, NULL, 1, PROFILE_TASK_HANDLE(uart_cmd_handle)) == pdPASS ? NRF_SUCCESS : NRF_ERROR_NO_MEM);
 }
 void vApplicationMallocFailedHook(void) { APP_ERROR_HANDLER(NRF_ERROR_NO_MEM); }
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name)
