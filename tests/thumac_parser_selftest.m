@@ -70,32 +70,33 @@ function thumac_parser_selftest()
     assert(numel(result.uwb_frame_end_bytes) == 1);
     assert(numel(result.diag_frame_end_bytes) == 2);
 
-    uwb31 = uwb;
-    uwb31(543) = 31;
-    uwb31(544) = uint8(mod(sum(double(uwb31(3:543))), 256));
-    uwb0 = uwb31;
+    uwb255 = uwb;
+    uwb255(543) = 255;
+    uwb255(544) = uint8(mod(sum(double(uwb255(3:543))), 256));
+    uwb0 = uwb255;
     uwb0(543) = 0;
     uwb0(544) = uint8(mod(sum(double(uwb0(3:543))), 256));
     uwb1 = uwb0;
     uwb1(543) = 1;
     uwb1(544) = uint8(mod(sum(double(uwb1(3:543))), 256));
-    wrapped = thumac_parse_stream([uwb31; uwb0; uwb1]);
+    wrapped = thumac_parse_stream([uwb255; uwb0; uwb1]);
     assert(wrapped.stats.uwb_missing_estimate == 0 && ...
         wrapped.stats.uwb_large_jumps == 0 && ...
         wrapped.stats.uwb_reset_candidates == 0);
 
-    % Exactly 100 IMU and 10 UWB valid frames in each of two seconds.
+    % Exactly 100 IMU and 25 UWB valid frames in each of two seconds.
     synthetic = struct();
-    synthetic.raw_byte_count = 220;
-    synthetic.imu_frame_end_bytes = setdiff((1:220)', (11:11:220)');
-    synthetic.uwb_frame_end_bytes = (11:11:220)';
-    offsets = (1:220)';
-    times = ((0:219)' + 0.5) / 110;
+    synthetic.raw_byte_count = 250;
+    synthetic.imu_frame_end_bytes = setdiff((1:250)', (5:5:250)');
+    synthetic.uwb_frame_end_bytes = (5:5:250)';
+    offsets = (1:250)';
+    times = ((0:249)' + 0.5) / 125;
     frequency = thumac_measure_frequency(synthetic, 2, offsets, times);
     assert(frequency.imu.average_hz == 100);
-    assert(frequency.uwb.average_hz == 10);
+    assert(frequency.uwb.average_hz == 25);
+    assert(frequency.uwb.target_hz == 25);
     assert(isequal(frequency.imu.per_second_counts, [100; 100]));
-    assert(isequal(frequency.uwb.per_second_counts, [10; 10]));
+    assert(isequal(frequency.uwb.per_second_counts, [25; 25]));
     untimed = thumac_measure_frequency(synthetic, 2);
     assert(isempty(untimed.imu.per_second_counts));
 
