@@ -19,6 +19,8 @@
 #define PPS_MIN_TX_LEAD_US 200U
 #define PPS_MAX_TX_LEAD_US 1000U
 #define PPS_SYNC_LOSS_ROUNDS 10U
+#define PPS_SYNC_LOCK_US 50U
+#define PPS_ROOT_REBASE_US 100U
 
 extern thuwb_chip_t thuwb_chip;
 extern thuwb_platform_timer_t thuwb_platform_timer;
@@ -37,10 +39,15 @@ static volatile uint32_t pending_center_seq;
 static uint32_t last_reported_center;
 static uint32_t last_sync_round;
 static uint32_t first_complete_seq;
+static uint64_t next_tx_stamp;
+static uint64_t last_sync_rx_stamp;
 static uint16_t listen_slots;
 static uint8_t current_slot;
 static uint8_t sync_slot;
 static uint8_t sync_seen;
+static uint8_t sync_locked;
+static uint8_t have_next_tx_stamp;
+static uint8_t have_last_sync_rx_stamp;
 static uint8_t antenna;
 static uint8_t first_slot_zero;
 static uint8_t transmitting;
@@ -118,16 +125,34 @@ static void rx_ok(void *data)
     pps_core_record_rx(&mac_core, &rx_packet, (uint64_t)rx_stamp, (int16_t)raw_phase);
     if (slot < sync_slot && slot < mac_core.self_slot) {
         sync_slot = slot;
+        sync_seen = 0;
+        sync_locked = 0;
+        have_next_tx_stamp = 0;
+        have_last_sync_rx_stamp = 0;
         first_complete_seq = mac_core.write_seq;
         memset(mac_core.pending_rx, 0, sizeof(mac_core.pending_rx));
     }
-    if (slot == sync_slot && slot < mac_core.self_slot &&
-        resync_timer((uint64_t)rx_stamp, slot)) {
+    if (slot == sync_slot && slot < mac_core.self_slot) {
+        if (have_last_sync_rx_stamp &&
+            pps_stamp_delta((uint64_t)rx_stamp, last_sync_rx_stamp) <= 0) {
+            rx_again();
+            return;
+        }
         if (!sync_seen) {
+            if (!resync_timer((uint64_t)rx_stamp, slot)) {
+                rx_again();
+                return;
+            }
             first_slot_zero = 1;
             first_complete_seq = mac_core.write_seq;
             memset(mac_core.pending_rx, 0, sizeof(mac_core.pending_rx));
         }
+        next_tx_stamp = ((uint64_t)rx_stamp +
+            (uint64_t)(mac_core.self_slot - slot) * PPS_SLOT_TICKS) &
+            PPS_MAC_TIMESTAMP_MASK;
+        have_next_tx_stamp = 1;
+        last_sync_rx_stamp = (uint64_t)rx_stamp & PPS_MAC_TIMESTAMP_MASK;
+        have_last_sync_rx_stamp = 1;
         sync_seen = 1;
         last_sync_round = mac_core.write_seq;
     }
@@ -164,19 +189,45 @@ static void rx_error(void *data)
 static void prepare_tx(void)
 {
     int64_t now = 0;
+    int64_t sync_error;
     int64_t lead;
     uint64_t target = slot_target & ~511ULL;
     if (mac_core.self_slot != sync_slot && !sync_seen) return;
     if (listen_slots < 2U * PPS_MAC_NODES) return;
     thuwb_chip.get_systime(&now);
-    lead = pps_stamp_delta(target, (uint64_t)now);
-    if (lead < (int64_t)(PPS_MIN_TX_LEAD_US * PPS_TICKS_PER_US) ||
-        lead > (int64_t)(PPS_MAX_TX_LEAD_US * PPS_TICKS_PER_US)) {
-        if (sync_slot == mac_core.self_slot) {
+    if (sync_slot == mac_core.self_slot) {
+        sync_error = pps_stamp_delta(target, (uint64_t)now + PPS_PREP_TICKS);
+        if (sync_error > (int64_t)(PPS_ROOT_REBASE_US * PPS_TICKS_PER_US) ||
+            sync_error < -(int64_t)(PPS_ROOT_REBASE_US * PPS_TICKS_PER_US)) {
             target = ((uint64_t)now + PPS_PREP_TICKS) & PPS_MAC_TIMESTAMP_MASK & ~511ULL;
             slot_target = target;
-        } else return;
+        }
+        sync_locked = 1;
+    } else {
+        double correction_us;
+        int32_t next_interval_us;
+        if (!have_next_tx_stamp) return;
+        target = next_tx_stamp & ~511ULL;
+        sync_error = pps_stamp_delta(target, (uint64_t)now + PPS_PREP_TICKS);
+        correction_us = (double)sync_error * 0.7 / PPS_TICKS_PER_US;
+        if (correction_us < -(double)(PPS_MAC_SLOT_US / 2U))
+            correction_us = -(double)(PPS_MAC_SLOT_US / 2U);
+        if (correction_us > (double)(PPS_MAC_SLOT_US / 2U))
+            correction_us = (double)(PPS_MAC_SLOT_US / 2U);
+        next_interval_us = (int32_t)PPS_MAC_SLOT_US + (int32_t)correction_us;
+        thuwb_platform_timer.setup(thuwb_platform_timer.private, 0,
+            thuwb_platform_timer.us_to_tick(thuwb_platform_timer.private,
+                                            (uint32_t)next_interval_us));
+        slot_target = target;
+        next_tx_stamp = (next_tx_stamp + (uint64_t)PPS_MAC_NODES *
+            PPS_SLOT_TICKS) & PPS_MAC_TIMESTAMP_MASK;
+        sync_locked = sync_error > -(int64_t)(PPS_SYNC_LOCK_US * PPS_TICKS_PER_US) &&
+            sync_error < (int64_t)(PPS_SYNC_LOCK_US * PPS_TICKS_PER_US);
+        if (!sync_locked) return;
     }
+    lead = pps_stamp_delta(target, (uint64_t)now);
+    if (lead < (int64_t)(PPS_MIN_TX_LEAD_US * PPS_TICKS_PER_US) ||
+        lead > (int64_t)(PPS_MAX_TX_LEAD_US * PPS_TICKS_PER_US)) return;
     if (thuwb_chip.check_status(THUWB_CHIP_STATUS_RX_SUCCESS |
         THUWB_CHIP_STATUS_RX_PHR_ERR | THUWB_CHIP_STATUS_RX_PSDU_ERR)) return;
     rx_channel->stop_rx(rx_channel);
@@ -235,6 +286,9 @@ void pps_mac_timer_cb(void *handler, thuwb_platform_timer_event_t event, void *c
         }
         if (sync_seen && mac_core.write_seq - last_sync_round > PPS_SYNC_LOSS_ROUNDS) {
             sync_seen = 0;
+            sync_locked = 0;
+            have_next_tx_stamp = 0;
+            have_last_sync_rx_stamp = 0;
             sync_slot = mac_core.self_slot;
             listen_slots = 0;
             first_complete_seq = mac_core.write_seq;
