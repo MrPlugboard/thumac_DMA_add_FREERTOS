@@ -219,7 +219,7 @@ uint8_t cmd_deviceid(uint8_t argc, char* argv[])
 		ret += isFloat(argv[1],&par1);
 		if(!ret){
 			read_uwb_config();
-            if (par1 < 1 || par1 > 20)
+            if (par1 < 1 || par1 > 16 || par1 != (short)par1)
                 return B_CMD_RET_FAIL;
 			uwb_config.id = (short)par1;
 			wirte_uwb_config();
