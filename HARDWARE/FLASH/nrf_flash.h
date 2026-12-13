@@ -54,8 +54,6 @@
 
 #define FLASH_START_ADDR   0x000F0000  // 闪存起始地址
 
-#define FLASH_TAG_CONFIG_ADDR	0x000F1000
-
 #define FLASH_END_ADDR     0x000F7000  // 闪存结束地址
 
 
@@ -63,8 +61,8 @@ void user_read_flash(u32 readAddr, u8 * readBuff, u16 readByteLength);
 static void fstorage_evt_handler(nrf_fstorage_evt_t * p_evt);
 void user_fstorage_init(void);
 void fstorage_write_tag_cfg(u32 flash_addr);
-void user_erase_page_flash(u32 pageStartAddr, u32 pageNumber);
-void user_write_flash(u32 writeAddr, u32 * writeBuff, u16 writeByteLength);
+ret_code_t user_erase_page_flash(u32 pageStartAddr, u32 pageNumber);
+ret_code_t user_write_flash(u32 writeAddr, const void *writeBuff, u16 writeByteLength);
 void user_read_flash(u32 readAddr, u8 * readBuff, u16 readByteLength);
 void user_write_flash_reset_operate(void);
 

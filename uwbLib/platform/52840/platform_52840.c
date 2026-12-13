@@ -38,6 +38,7 @@
 
 #include "../thuwb_platform.h"
 #include "../thumac_diag.h"
+#include "../../tdma_mac_firmware.h"
 #include "ring_buffer.h"
 
 // For dedicated platform, Pin config is fixed, so just defined them as macros - WM, 20231106.
@@ -134,6 +135,12 @@ static void platform_52840_timer_setup_wrapper( void* timer_ptr, uint32_t channe
     }
 }
 
+static void platform_52840_timer_setup_periodic(void *timer_ptr, uint32_t ticks)
+{
+    nrfx_timer_extended_compare(timer_ptr, NRF_TIMER_CC_CHANNEL0, ticks,
+                                NRF_TIMER_SHORT_COMPARE0_CLEAR_MASK, true);
+}
+
 static void platform_52840_timer_stop_wrapper( void* timer_ptr, uint32_t channel )
 {
     ( ( nrf_drv_timer_t* )timer_ptr )->p_reg->CC[ channel ] = 0;
@@ -145,7 +152,8 @@ thuwb_platform_ret_code_t platform_52840_init_timer( ptr_thuwb_platform_timer_t 
     if( !timer_ptr ) return THUWB_PLTFRM_ARG_ERR;
     uint32_t err_code;
     nrf_drv_timer_config_t timer_cfg = NRF_DRV_TIMER_DEFAULT_CONFIG;
-    timer_cfg.interrupt_priority = 5;
+    /* Both IRQs access DW3000 SPI and notify the TDMA MAC task. */
+    timer_cfg.interrupt_priority = GPIOTE_CONFIG_IRQ_PRIORITY;
     err_code = nrf_drv_timer_init( &nrf_timer_handler, &timer_cfg, platform_52840_timer_callback_wrapper );
     if( err_code != NRFX_SUCCESS ) return THUWB_PLTFRM_EXEC_ERR;
 
@@ -156,6 +164,7 @@ thuwb_platform_ret_code_t platform_52840_init_timer( ptr_thuwb_platform_timer_t 
     timer_ptr->clear = nrfx_timer_clear;
     timer_ptr->us_to_tick = nrfx_timer_us_to_ticks;
     timer_ptr->setup = platform_52840_timer_setup_wrapper;
+    timer_ptr->setup_periodic = platform_52840_timer_setup_periodic;
     timer_ptr->start = nrfx_timer_enable;
     timer_ptr->stop = platform_52840_timer_stop_wrapper;
 
@@ -311,9 +320,10 @@ static volatile uint32_t uart_rx_dropped_bytes;
 static volatile uint32_t uart_rx_errors;
 static volatile uint32_t uart_rx_overrun_bytes;
 
-#define UART_TX_RING_SIZE       4096U
+/* Consecutive matrix frames arrive 40 ms apart and each takes about 48 ms. */
+#define UART_TX_RING_SIZE       8192U
 #define UART_TX_FRAME_COUNT       64U
-#define UART_TX_FRAME_MAX UWB_PACKET_SIZE
+#define UART_TX_FRAME_MAX TDMA_MATRIX_FRAME_SIZE
 #define UART_TX_CHUNK_MAX       255U
 
 static uint8_t uart_tx_ring[UART_TX_RING_SIZE];
@@ -438,6 +448,11 @@ static void uart_tx_complete(void)
     uart_tx_start_next();
 }
 
+static uint32_t platform_52840_host_port_rx_dropped_bytes(void)
+{
+    return uart_rx_dropped_bytes;
+}
+
 static uint8_t platform_52840_host_port_tx_idle(void)
 {
     uint8_t nested;
@@ -527,6 +542,7 @@ static thuwb_platform_ret_code_t platform_52840_init_host_port( ptr_thuwb_platfo
     p->get = platform_52840_host_port_get;
     p->abort = platform_52840_host_port_abort;
     p->tx_idle = platform_52840_host_port_tx_idle;
+    p->rx_dropped_bytes = platform_52840_host_port_rx_dropped_bytes;
 
     return THUWB_PLTFRM_SUCCESS;
 }
@@ -540,14 +556,14 @@ static int platform_52840_lfs_deskio_read( const struct lfs_config *c, lfs_block
 
 static int platform_52840_lfs_deskio_prog( const struct lfs_config *c, lfs_block_t block, lfs_off_t off, const void *buffer, lfs_size_t size )
 {
-    user_write_flash( c->block_size * block + off + FLASH_START_ADDR,(uint32_t *) buffer,size );
-	return LFS_ERR_OK;
+    return user_write_flash(c->block_size * block + off + FLASH_START_ADDR, buffer, size)
+        == NRF_SUCCESS ? LFS_ERR_OK : LFS_ERR_IO;
 }
 
 static int platform_52840_lfs_deskio_erase( const struct lfs_config *c, lfs_block_t block )
 {
-    user_erase_page_flash( c->block_size * block + FLASH_START_ADDR,1 );
-	return LFS_ERR_OK;
+    return user_erase_page_flash(c->block_size * block + FLASH_START_ADDR, 1)
+        == NRF_SUCCESS ? LFS_ERR_OK : LFS_ERR_IO;
 }
 
 static int platform_52840_lfs_deskio_sync( const struct lfs_config *c )
@@ -573,6 +589,7 @@ static const struct lfs_config cfg_flash = {
 };
 
 static lfs_t lfs_flash;
+static bool lfs_mounted;
 static lfs_file_t file_flash[ 3 ];
 static uint8_t file_valid[ 3 ];
 
@@ -589,54 +606,49 @@ static thuwb_platform_file_t platform_52840_fopen( const char* filename, thuwb_p
     
     if( flag & THUWB_PLATFORM_FILE_APPEND ) lfs_flag |= LFS_O_APPEND;
 
-    lfs_file_open( &lfs_flash, &file_flash[0], filename, lfs_flag );    // Temp only support one file opened - WM, 20231107.
-    file_valid[ 0 ] = lfs_flag;
-
+    if (!lfs_mounted || file_valid[0] != 0 ||
+        lfs_file_open(&lfs_flash, &file_flash[0], filename, lfs_flag) < 0)
+        return THUWB_PLTFRM_ARG_ERR;
+    file_valid[0] = lfs_flag;
     return 0;
 }
 
-static void platform_52840_fread( thuwb_platform_file_t file, uint8_t* buf, uint32_t len )
+static int32_t platform_52840_fread(thuwb_platform_file_t file, uint8_t *buf, uint32_t len)
 {
-    if( file == 0 && file_valid[ 0 ] != 0 )
-    {
-        lfs_file_read( &lfs_flash, &file_flash[0], buf, len );
-    }
-    return;
+    if (file != 0 || file_valid[0] == 0) return LFS_ERR_BADF;
+    return lfs_file_read(&lfs_flash, &file_flash[0], buf, len);
 }
 
-static void platform_52840_fwrite( thuwb_platform_file_t file, uint8_t* buf, uint32_t len )
+static int32_t platform_52840_fwrite(thuwb_platform_file_t file, uint8_t *buf, uint32_t len)
 {
-    if( file == 0 && file_valid[ 0 ] != 0 )
-    {
-        if( !( file_valid[ 0 ] & LFS_O_APPEND ) ) lfs_file_rewind( &lfs_flash, &file_flash[ 0 ] );
-
-        lfs_file_write( &lfs_flash, &file_flash[ 0 ], buf, len );
+    if (file != 0 || file_valid[0] == 0) return LFS_ERR_BADF;
+    if (!(file_valid[0] & LFS_O_APPEND)) {
+        int result = lfs_file_rewind(&lfs_flash, &file_flash[0]);
+        if (result < 0) return result;
     }
-    return;
+    return lfs_file_write(&lfs_flash, &file_flash[0], buf, len);
 }
 
-static void platform_52840_fclose( thuwb_platform_file_t file )
+static int32_t platform_52840_fclose(thuwb_platform_file_t file)
 {
-    if( file == 0 && file_valid[ 0 ] != 0 )
-    {
-        lfs_file_close( &lfs_flash, &file_flash[ 0 ] );
-        file_valid[ 0 ] = 0;
-    }
-    return;
+    int result;
+    if (file != 0 || file_valid[0] == 0) return LFS_ERR_BADF;
+    result = lfs_file_close(&lfs_flash, &file_flash[0]);
+    file_valid[0] = 0;
+    return result;
 }
-
 
 static thuwb_platform_ret_code_t platform_52840_init_filesystem( thuwb_platform_filesystem_t* p )
 {
     if( !p ) return THUWB_PLTFRM_ARG_ERR;
     
     mm_init( tiny_pool, POOL_HEAP_SIZE );
-    uint8_t err = lfs_mount( &lfs_flash, &cfg_flash );
-    if( err )
-    {
-        lfs_format( &lfs_flash, &cfg_flash );
-        lfs_mount( &lfs_flash, &cfg_flash );
+    int err = lfs_mount(&lfs_flash, &cfg_flash);
+    if (err == LFS_ERR_CORRUPT) {
+        err = lfs_format(&lfs_flash, &cfg_flash);
+        if (err == LFS_ERR_OK) err = lfs_mount(&lfs_flash, &cfg_flash);
     }
+    lfs_mounted = err == LFS_ERR_OK;
 
     memset( ( void* )file_valid, 0, 3 * sizeof( uint8_t ) );
 
@@ -645,7 +657,7 @@ static thuwb_platform_ret_code_t platform_52840_init_filesystem( thuwb_platform_
     p->fwrite = platform_52840_fwrite;
     p->fclose = platform_52840_fclose;
 
-    return THUWB_PLTFRM_SUCCESS;
+    return lfs_mounted ? THUWB_PLTFRM_SUCCESS : THUWB_PLTFRM_EXEC_ERR;
 }
 
 // For platform imple.

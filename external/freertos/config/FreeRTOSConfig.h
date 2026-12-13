@@ -36,15 +36,14 @@
 #include "app_util_platform.h"
 #include <stdint.h>
 
-/* Set to 0 to disable task timing counters, scheduler hooks and UART frames. */
-#define ENABLE_TASK_TIMING 0
+/* Used until a TASKTIMING setting is saved over UART. */
+#define DEFAULT_TASK_TIMING 0
 
-#if ENABLE_TASK_TIMING
+extern uint8_t thumac_task_timing_enabled;
 void thumac_profile_switch_out(uintptr_t task);
 void thumac_profile_switch_in(uintptr_t task);
-#define traceTASK_SWITCHED_OUT() thumac_profile_switch_out((uintptr_t)pxCurrentTCB)
-#define traceTASK_SWITCHED_IN() thumac_profile_switch_in((uintptr_t)pxCurrentTCB)
-#endif
+#define traceTASK_SWITCHED_OUT() do { if (thumac_task_timing_enabled) thumac_profile_switch_out((uintptr_t)pxCurrentTCB); } while (0)
+#define traceTASK_SWITCHED_IN() do { if (thumac_task_timing_enabled) thumac_profile_switch_in((uintptr_t)pxCurrentTCB); } while (0)
 
 /*-----------------------------------------------------------
  * Possible configurations for system timer

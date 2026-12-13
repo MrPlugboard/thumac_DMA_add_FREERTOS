@@ -22,7 +22,7 @@ typedef struct {
 
 typedef struct {
     thumac_profile_slot_t uwb_init;
-    thumac_profile_slot_t pps_calc;
+    thumac_profile_slot_t tdma_calc;
     thumac_profile_slot_t imu;
     thumac_profile_slot_t uwb_report;
     thumac_profile_slot_t uart_cmd;

@@ -149,6 +149,7 @@ typedef enum
     DWT_DSENSLEEP,
     DWT_ENABLEDISABLEEQ,
     /* END: CHIP_SPECIFIC_SECTION D0 */
+    DWT_STARTTX_WITH_STATUS,
 } dwt_ioctl_e;
 
 struct dwt_rw_data_s

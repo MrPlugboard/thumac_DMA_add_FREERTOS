@@ -13,7 +13,7 @@ function figureHandle = thumac_plot_neighbors(summary, outputFile)
         text(0.5, 0.55, 'No valid neighbor measurements in this capture', ...
             'Units', 'normalized', 'HorizontalAlignment', 'center', ...
             'FontSize', 16);
-        text(0.5, 0.45, 'A valid slot needs peer ID, distance and both PDOAs', ...
+        text(0.5, 0.45, 'No peer IDs were reported', ...
             'Units', 'normalized', 'HorizontalAlignment', 'center');
     else
         labels = cell(numel(peers), 1);
@@ -71,6 +71,7 @@ function draw_panel(ax, peers, labels, isAngle)
             p90 = peer.distance_p90_m;
             units = 'm';
         end
+        if isempty(values), continue; end
         if peer.online, color = [0.08, 0.35, 0.72];
         else, color = [0.55, 0.55, 0.55]; end
         % Plot at most 300 points per peer; every sample still enters stats.
@@ -94,9 +95,14 @@ function draw_panel(ax, peers, labels, isAngle)
     end
     set(ax, 'YDir', 'reverse', 'YLim', [0.5, n + 0.5], ...
         'YTick', 1:n, 'YTickLabel', labels);
-    range = max(allValues) - min(allValues);
-    padding = max(range * 0.08, 0.5);
-    xlim(ax, [min(allValues) - padding, max(allValues) + padding]);
+    if isempty(allValues)
+        text(ax, 0.5, 0.5, 'No valid samples', 'Units', 'normalized', ...
+            'HorizontalAlignment', 'center');
+    else
+        range = max(allValues) - min(allValues);
+        padding = max(range * 0.08, 0.5);
+        xlim(ax, [min(allValues) - padding, max(allValues) + padding]);
+    end
     grid(ax, 'on');
     if isAngle
         title(ax, 'AoA distribution (unwrapped around circular mean)');

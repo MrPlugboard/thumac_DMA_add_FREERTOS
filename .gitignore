@@ -21,6 +21,10 @@ build/
 # Local IDE and OS files
 .metadata/
 .DS_Store
+__pycache__/
+*.pyc
+/supports/ble_programming/private.pem
 
 # Data
 *.mat
+*.png

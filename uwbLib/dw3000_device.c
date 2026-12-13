@@ -3913,7 +3913,7 @@ static void dwt_dw3000_setdelayedtrxtime(dwchip_t *dw, uint32_t starttime)
  *
  * returns DWT_SUCCESS for success, or DWT_ERROR for error (e.g. a delayed transmission will be cancelled if the delayed time has passed)
  */
-static int dwt_dw3000_starttx(dwchip_t *dw, uint8_t mode)
+static int dwt_dw3000_starttx(dwchip_t *dw, uint8_t mode, dwt_tx_start_status_t *status)
 {
     int retval = DWT_SUCCESS;
     uint32_t checkTxOK = 0;
@@ -3923,6 +3923,10 @@ static int dwt_dw3000_starttx(dwchip_t *dw, uint8_t mode)
     {
         if (mode & DWT_START_TX_DELAYED) // delayed TX
         {
+            if (status != NULL) {
+                status->command_time_hi = dwt_dw3000_readsystimehi32(dw);
+                status->command_issued = 1U;
+            }
             if (mode & DWT_RESPONSE_EXPECTED)
             {
                 dwt_writefastCMD(dw, CMD_DTX_W4R);
@@ -3966,10 +3970,14 @@ static int dwt_dw3000_starttx(dwchip_t *dw, uint8_t mode)
             }
         }
 
-        checkTxOK = dwt_read32bitoffsetreg(dw, SYS_STATUS_ID, 0); // Read at offset 3 to get the upper 2 bytes out of 5
+        checkTxOK = dwt_read32bitoffsetreg(dw, SYS_STATUS_ID, 0);
+        if (status != NULL)
+            status->sys_status = checkTxOK;
         if ((checkTxOK & (SYS_STATUS_HPDWARN_BIT_MASK >> 0)) == 0) // Transmit Delayed Send set over Half a Period away.
         {
             sys_state = dwt_read32bitreg(dw, SYS_STATE_LO_ID);
+            if (status != NULL)
+                status->sys_state = sys_state;
             if (sys_state == DW_SYS_STATE_TXERR)
             {
                 dwt_writefastCMD(dw, CMD_TXRXOFF);
@@ -3982,6 +3990,8 @@ static int dwt_dw3000_starttx(dwchip_t *dw, uint8_t mode)
         }
         else
         {
+            if (status != NULL)
+                status->sys_state = dwt_read32bitreg(dw, SYS_STATE_LO_ID);
             dwt_writefastCMD(dw, CMD_TXRXOFF);
             retval = DWT_ERROR; // Failed !
 
@@ -5416,8 +5426,12 @@ static int dwt_ioctl(dwchip_t *dw, dwt_ioctl_e fn, int parm, void *ptr)
         if (ptr)
         {
             uint8_t *tmp = (uint8_t *)ptr;
-            ret = dwt_dw3000_starttx(dw, *tmp);
+            ret = dwt_dw3000_starttx(dw, *tmp, NULL);
         }
+        break;
+
+    case DWT_STARTTX_WITH_STATUS:
+        ret = dwt_dw3000_starttx(dw, (uint8_t)parm, (dwt_tx_start_status_t *)ptr);
         break;
 
     case DWT_SETDELAYEDTRXTIME:

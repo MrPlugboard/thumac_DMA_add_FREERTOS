@@ -77,8 +77,8 @@
 // 0 means rframe contains rmark only, while 1 means half of rframe contains aoa - WM, 20230912.
 #define BROADCAST_AOA_VAL				0
 
-#define IO1_CPU_PPS_OUT		NRF_GPIO_PIN_MAP(0,15)
-#define IO2_CPU_PPS_OUT		NRF_GPIO_PIN_MAP(0,17)
+#define IO1_CPU_SYNC_PULSE_OUT		NRF_GPIO_PIN_MAP(0,15)
+#define IO2_CPU_SYNC_PULSE_OUT		NRF_GPIO_PIN_MAP(0,17)
 
 volatile RandRgrspNode node;
 static nrf_drv_timer_t* nrf_timer_ptr = NULL;
@@ -683,16 +683,16 @@ try_pause_timer:
 					thumac_diag.superframes++;
 				//rand_rgrsp_comm_remove_old_pkgbuf( &node );
 
-				uint32_t frame_cnt_4pps = rand_rgrsp_get_frame_cnt( &node );
-				if(frame_cnt_4pps % 10 == 0)
+				uint32_t pulse_frame_count = rand_rgrsp_get_frame_cnt( &node );
+				if(pulse_frame_count % 10 == 0)
 				{
-					//nrf_gpio_pin_set(IO1_CPU_PPS_OUT);
-					//nrf_gpio_pin_set(IO2_CPU_PPS_OUT);
+					//nrf_gpio_pin_set(IO1_CPU_SYNC_PULSE_OUT);
+					//nrf_gpio_pin_set(IO2_CPU_SYNC_PULSE_OUT);
 				}
-				if(frame_cnt_4pps % 10 == 1)
+				if(pulse_frame_count % 10 == 1)
 				{
-					//nrf_gpio_pin_clear(IO1_CPU_PPS_OUT);
-					//nrf_gpio_pin_clear(IO2_CPU_PPS_OUT);
+					//nrf_gpio_pin_clear(IO1_CPU_SYNC_PULSE_OUT);
+					//nrf_gpio_pin_clear(IO2_CPU_SYNC_PULSE_OUT);
 				}
 
 

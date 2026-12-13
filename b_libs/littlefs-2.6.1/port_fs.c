@@ -32,8 +32,8 @@ static int lfs_deskio_read(const struct lfs_config *c, lfs_block_t block, lfs_of
  */
 static int lfs_deskio_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t off, const void *buffer, lfs_size_t size)
 {
-	user_write_flash(c->block_size * block + off + FLASH_START_ADDR,(uint32_t *) buffer,size);
-	return LFS_ERR_OK;
+    return user_write_flash(c->block_size * block + off + FLASH_START_ADDR, buffer, size)
+        == NRF_SUCCESS ? LFS_ERR_OK : LFS_ERR_IO;
 }
 
 /**
@@ -44,8 +44,8 @@ static int lfs_deskio_prog(const struct lfs_config *c, lfs_block_t block, lfs_of
  */
 static int lfs_deskio_erase(const struct lfs_config *c, lfs_block_t block)
 {
-	user_erase_page_flash(c->block_size * block + FLASH_START_ADDR,1);
-	return LFS_ERR_OK;
+    return user_erase_page_flash(c->block_size * block + FLASH_START_ADDR, 1)
+        == NRF_SUCCESS ? LFS_ERR_OK : LFS_ERR_IO;
 }
 
 static int lfs_deskio_sync(const struct lfs_config *c)

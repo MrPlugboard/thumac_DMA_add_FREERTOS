@@ -1308,6 +1308,17 @@ extern const struct dwt_driver_s dw3000_driver;
      */
     int dwt_starttx(uint8_t mode);
 
+    typedef struct
+    {
+        uint32_t command_time_hi;
+        uint32_t sys_status;
+        uint32_t sys_state;
+        uint8_t command_issued;
+    } dwt_tx_start_status_t;
+
+    /* Snapshot the delayed TX result before the driver cancels a failed TX. */
+    int dwt_starttx_with_status(uint8_t mode, dwt_tx_start_status_t *status);
+
     /*! ------------------------------------------------------------------------------------------------------------------
      * @brief This API function configures the reference time used for relative timing of delayed sending and reception.
      * The value is at a 8ns resolution.

@@ -1,10 +1,12 @@
-function frequency = thumac_measure_frequency(result, durationSeconds, chunkEndBytes, chunkEndTimesSeconds)
+function frequency = thumac_measure_frequency(result, durationSeconds, chunkEndBytes, chunkEndTimesSeconds, slotUs)
 %THUMAC_MEASURE_FREQUENCY Measure valid UART frames per actual capture time.
 %   With chunk offsets/times, also count frames in complete one-second bins.
 %   A file without timing metadata supports only the overall average rate.
 
     if nargin < 3, chunkEndBytes = []; end
     if nargin < 4, chunkEndTimesSeconds = []; end
+    if nargin < 5, slotUs = 2500; end
+    validateattributes(slotUs, {'numeric'}, {'scalar', 'real', 'finite', 'positive'});
     if ~isscalar(durationSeconds) || ~isnumeric(durationSeconds) || ...
             ~isfinite(durationSeconds) || durationSeconds <= 0
         error('THUMAC:Duration', 'Capture duration must be positive seconds.');
@@ -23,7 +25,7 @@ function frequency = thumac_measure_frequency(result, durationSeconds, chunkEndB
     frequency.capture_duration_seconds = double(durationSeconds);
     frequency.imu = stream_frequency(result.imu_frame_end_bytes, 100, ...
         durationSeconds, chunkEndBytes, chunkEndTimesSeconds);
-    frequency.uwb = stream_frequency(result.uwb_frame_end_bytes, 25, ...
+    frequency.uwb = stream_frequency(result.uwb_frame_end_bytes, 1e6 / (16 * slotUs), ...
         durationSeconds, chunkEndBytes, chunkEndTimesSeconds);
 end
 

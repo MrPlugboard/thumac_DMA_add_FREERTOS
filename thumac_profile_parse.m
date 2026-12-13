@@ -56,10 +56,10 @@ function packet = thumac_profile_parse(frame)
     for k = slotCount + 1:numel(names)
         packet.(names{k}) = emptySlot;
     end
-    packet.pps_calc = emptySlot;
+    packet.tdma_calc = emptySlot;
     if packet.version == 4
-        % v4 reuses the second wire slot for the whole PPS round calculation.
-        packet.pps_calc = packet.aoa;
+        % v4 reuses the second wire slot for the whole TDMA round calculation.
+        packet.tdma_calc = packet.aoa;
         packet.aoa = emptySlot;
     end
     packet.idle_total_cycles = uint64(0);

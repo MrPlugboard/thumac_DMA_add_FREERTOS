@@ -111,6 +111,14 @@ void uwb_report_fillin_framenum( uint8 msg_type, uint8 frame_num )
     }
 }
 
+void uwb_report_fillin_tdma_peer(uint8 self_dev_id, uint8 pair_dev_id, uint8 angle_valid)
+{
+    uint8 index = UWB_REPORT_DEV_ID_TO_INDEX(self_dev_id, pair_dev_id);
+    MsgReporToHua2Ptr report = (MsgReporToHua2Ptr)msg_buffer;
+    report->pair_meass[index].dev_id = pair_dev_id;
+    report->pair_meass[index].los_flag = 0x80U | (angle_valid ? 1U : 0U);
+}
+
 void uwb_report_fillin_stamps( uint8 msg_type, int64 tx_stamp, int64 rx_stamp, uint8 self_dev_id, uint8 pair_dev_id ) 
 {
     if( msg_type == REPORT_TO_YAO )

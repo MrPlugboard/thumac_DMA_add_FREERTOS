@@ -4563,14 +4563,14 @@
               <FilePath>..\..\..\..\..\..\uwbLib\uwbLib.c</FilePath>
             </File>
             <File>
-              <FileName>pps_mac_core.c</FileName>
+              <FileName>tdma_mac_core.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\pps_mac_core.c</FilePath>
+              <FilePath>..\..\..\..\..\..\uwbLib\tdma_mac_core.c</FilePath>
             </File>
             <File>
-              <FileName>pps_mac_firmware.c</FileName>
+              <FileName>tdma_mac_firmware.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\pps_mac_firmware.c</FilePath>
+              <FilePath>..\..\..\..\..\..\uwbLib\tdma_mac_firmware.c</FilePath>
             </File>
             <File>
               <FileName>rand_rgrsp_frame_cnt.c</FileName>
@@ -9291,14 +9291,14 @@
               <FilePath>..\..\..\..\..\..\uwbLib\uwbLib.c</FilePath>
             </File>
             <File>
-              <FileName>pps_mac_core.c</FileName>
+              <FileName>tdma_mac_core.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\pps_mac_core.c</FilePath>
+              <FilePath>..\..\..\..\..\..\uwbLib\tdma_mac_core.c</FilePath>
             </File>
             <File>
-              <FileName>pps_mac_firmware.c</FileName>
+              <FileName>tdma_mac_firmware.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\..\..\..\..\uwbLib\pps_mac_firmware.c</FilePath>
+              <FilePath>..\..\..\..\..\..\uwbLib\tdma_mac_firmware.c</FilePath>
             </File>
             <File>
               <FileName>rand_rgrsp_frame_cnt.c</FileName>

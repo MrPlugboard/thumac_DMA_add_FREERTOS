@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1140" viewBox="0 0 1800 1140">
 <rect width="1800" height="1140" fill="#ffffff"/>
 <style>text{font-family:Arial,"PingFang SC","Microsoft YaHei",sans-serif;fill:#1f2937}.title{font-size:26px;font-weight:700}.sub{font-size:16px;fill:#526070}.lab{font-size:17px;font-weight:700}.num{font-size:15px;font-weight:700}.tick{font-size:14px;fill:#526070}.mini{font-size:14px}</style>
-<text x="50" y="42" class="title">PPS MAC 时隙分配 · 稳态</text>
+<text x="50" y="42" class="title">TDMA MAC 时隙分配 · 稳态</text>
 <text x="50" y="69" class="sub">16 个节点全部发射 · 2.5 ms / 时隙 · 40 ms / 一轮 · 按节点 ID 顺序</text>
 <text x="18" y="147" class="lab">A₀  天线 A</text>
 <rect x="130" y="112" width="96" height="60" fill="#c7e6fb" stroke="#7d8b98"/>

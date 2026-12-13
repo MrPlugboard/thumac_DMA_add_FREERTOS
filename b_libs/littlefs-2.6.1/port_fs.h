@@ -12,7 +12,6 @@
 
 
 // extern uwb_config_t  uwb_config;
-extern char resswitch;
 
 extern void lfs_init(void);
 

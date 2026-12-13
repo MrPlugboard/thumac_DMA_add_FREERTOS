@@ -30,6 +30,7 @@ typedef struct
     void (*pause) ( void* );
     void (*stop) ( void*, uint32_t ); // The 2nd param is channel id - WM, 20231103.
     void (*callback) ( void*, thuwb_platform_timer_event_t, void* );
+    void (*setup_periodic) (void *timer_ptr, uint32_t ticks); /* Compare 0 clears in hardware. */
 } thuwb_platform_timer_t, *ptr_thuwb_platform_timer_t;
 
 // Serial chip port.
@@ -79,6 +80,7 @@ typedef struct
     void (*get) ( uint32_t len );
     void (*abort) ( void );
     uint8_t (*tx_idle) ( void );
+    uint32_t (*rx_dropped_bytes)(void);
     thuwb_platform_host_port_callback_t callback;
 } thuwb_platform_host_port_t, *ptr_thuwb_platform_host_port_t;
 
@@ -96,9 +98,9 @@ typedef struct
 {
     void* private;
     thuwb_platform_file_t (*fopen) ( const char*, thuwb_platform_file_open_flag_t );
-    void (*fread) ( thuwb_platform_file_t, uint8_t*, uint32_t );
-    void (*fwrite) ( thuwb_platform_file_t, uint8_t*, uint32_t );
-    void (*fclose) ( thuwb_platform_file_t );
+    int32_t (*fread) ( thuwb_platform_file_t, uint8_t*, uint32_t );
+    int32_t (*fwrite) ( thuwb_platform_file_t, uint8_t*, uint32_t );
+    int32_t (*fclose) ( thuwb_platform_file_t );
 } thuwb_platform_filesystem_t, *ptr_thuwb_platform_filesystem_t;
 
 // Platform extract.

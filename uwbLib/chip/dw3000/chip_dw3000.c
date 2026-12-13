@@ -300,8 +300,8 @@ static thuwb_chip_ret_code_t dw3000_set_delayed_tx_time( thuwb_chip_tx_channel_t
 static thuwb_chip_ret_code_t dw3000_set_tx_data( thuwb_chip_tx_channel_t* p, uint8_t* buf, uint32_t len, uint32_t offset )
 {
     if( !buf || len == 0 ) return THUWB_CHIP_ARG_ERR;
-    dwt_writetxdata( len, buf, offset );
-    return THUWB_CHIP_SUCCESS;
+    return dwt_writetxdata(len, buf, offset) == DWT_SUCCESS ?
+        THUWB_CHIP_SUCCESS : THUWB_CHIP_EXEC_ERR;
 }
 
 static thuwb_chip_ret_code_t dw3000_set_tx_len( thuwb_chip_tx_channel_t* p, uint32_t len )
@@ -310,38 +310,38 @@ static thuwb_chip_ret_code_t dw3000_set_tx_len( thuwb_chip_tx_channel_t* p, uint
     return THUWB_CHIP_SUCCESS;
 }
 
-static thuwb_chip_ret_code_t dw3000_start_tx( thuwb_chip_tx_channel_t* p, thuwb_chip_start_tx_mode_t mode )
+static thuwb_chip_ret_code_t dw3000_start_tx_with_diag(void *p, thuwb_chip_start_tx_mode_t mode,
+                                                    thuwb_chip_tx_start_diag_t *diag)
 {
-    if( ( tx_channel.state & 0x0f ) != THUWB_CHIP_TX_CHANNEL_OPEN ) 
-			return THUWB_CHIP_EXEC_ERR; // Start should be after turn on - WM, 20231114.
-    if( mode == THUWB_CHIP_START_TX_IMMEDIATE )
-    {
-        if( dwt_starttx( DWT_START_TX_IMMEDIATE ) == DWT_SUCCESS )
-        {
-            tx_channel.state &= 0xf0;
-            tx_channel.state |= THUWB_CHIP_TX_CHANNEL_RUNNING;
-            return THUWB_CHIP_SUCCESS;
-        }
-        else
-        {
-            // Channel state keeps open, Usr should manually call turn off - WM, 20231114.
-            return THUWB_CHIP_EXEC_ERR;
-        }
+    int result;
+    (void)p;
+    if ((tx_channel.state & 0x0f) != THUWB_CHIP_TX_CHANNEL_OPEN)
+        return THUWB_CHIP_EXEC_ERR;
+    if (mode == THUWB_CHIP_START_TX_IMMEDIATE) {
+        result = dwt_starttx(DWT_START_TX_IMMEDIATE);
+    } else if (mode != THUWB_CHIP_START_TX_DELAYED) {
+        return THUWB_CHIP_ARG_ERR;
+    } else if (diag == NULL) {
+        result = dwt_starttx(DWT_START_TX_DELAYED);
+    } else {
+        dwt_tx_start_status_t status = {0};
+        result = dwt_starttx_with_status(DWT_START_TX_DELAYED, &status);
+        diag->command_stamp = (uint64_t)status.command_time_hi << 8U;
+        diag->command_issued = status.command_issued;
+        diag->sys_status = status.sys_status;
+        diag->sys_state = status.sys_state;
+        diag->hpdwarn = (status.sys_status & SYS_STATUS_HPDWARN_BIT_MASK) != 0;
+        diag->txerr = status.sys_state == DW_SYS_STATE_TXERR;
     }
-    else if( mode == THUWB_CHIP_START_TX_DELAYED )
-    {
-        if( dwt_starttx( DWT_START_TX_DELAYED ) == DWT_SUCCESS )
-        {
-            tx_channel.state &= 0xf0;
-            tx_channel.state |= THUWB_CHIP_TX_CHANNEL_RUNNING;
-            return THUWB_CHIP_SUCCESS;
-        }
-        else
-        {
-            return THUWB_CHIP_EXEC_ERR;
-        }
-    }
-    else return THUWB_CHIP_ARG_ERR;
+    if (result != DWT_SUCCESS) return THUWB_CHIP_EXEC_ERR;
+    tx_channel.state &= 0xf0;
+    tx_channel.state |= THUWB_CHIP_TX_CHANNEL_RUNNING;
+    return THUWB_CHIP_SUCCESS;
+}
+
+static thuwb_chip_ret_code_t dw3000_start_tx(void *p, thuwb_chip_start_tx_mode_t mode)
+{
+    return dw3000_start_tx_with_diag(p, mode, NULL);
 }
 
 static thuwb_chip_ret_code_t dw3000_get_tx_stamp( thuwb_chip_tx_channel_t* p, int64_t* stamp_p )
@@ -588,6 +588,7 @@ static thuwb_chip_ret_code_t dw3000_init( ptr_thuwb_chip_t p, thuwb_chip_from_pl
     tx_channel.set_tx_data = dw3000_set_tx_data;
     tx_channel.set_tx_length = dw3000_set_tx_len;
     tx_channel.start_tx = dw3000_start_tx;
+    tx_channel.start_tx_with_diag = dw3000_start_tx_with_diag;
     tx_channel.get_tx_stamp = dw3000_get_tx_stamp;
     tx_channel.turn_off_tx = dw3000_turn_off_tx;
 

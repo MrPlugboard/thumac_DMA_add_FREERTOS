@@ -10,7 +10,7 @@ function summary = thumac_profile_window(profiles)
 
     names = {'uwb_init', 'aoa', 'imu', 'uwb_report', 'uart_cmd'};
     if profiles(end).version == 4
-        names{2} = 'pps_calc';
+        names{2} = 'tdma_calc';
     end
     segmentStart = 1;
     for k = 2:numel(profiles)

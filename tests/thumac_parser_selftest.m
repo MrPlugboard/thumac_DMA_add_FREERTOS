@@ -97,6 +97,82 @@ function thumac_parser_selftest()
     assert(result.diag(2).max_failed_entry_late_ticks == 32);
     assert(result.diag(2).failed_tx_stage_mask == 1);
     assert(result.diag(2).timer_ticks_per_ms == 16000);
+    diag3 = zeros(172, 1, 'uint8');
+    diag3(1:4) = uint8([235; 144; 168; 0]);
+    diag3(5) = 3;
+    diag3(121:124) = uint8([11; 0; 0; 0]); % local ID
+    diag3(125:128) = uint8([8; 0; 0; 0]); % reference ID
+    diag3(145:148) = uint8([19; 0; 0; 0]); % slots rejected by sync error gate
+    diag3(165:168) = uint8([72; 0; 0; 0]); % peak sync error in us
+    diag3(169:171) = uint8([56; 1; 9]);
+    diag3(172) = uint8(mod(sum(double(diag3(3:171))), 256));
+    diag4 = zeros(280, 1, 'uint8');
+    diag4(1:4) = uint8([235; 144; 20; 1]); % payload 276 bytes
+    diag4(5:168) = diag3(5:168);
+    diag4(5) = 4;
+    diag4(169:172) = uint8([3; 0; 0; 0]); % write data failures
+    diag4(185:188) = uint8([7; 0; 0; 0]); % start command failures
+    diag4(189:192) = uint8([2; 0; 0; 0]); % HPDWARN
+    diag4(193:196) = uint8([5; 0; 0; 0]); % TXERR
+    diag4(197:200) = uint8([120; 86; 52; 18]); % SYS_STATUS_LO
+    diag4(201:204) = uint8([0; 0; 13; 0]); % SYS_STATE_LO
+    diag4(205) = 10; % accepted lead samples
+    diag4(229) = 42; % accepted max command lead
+    diag4(241) = 7; % rejected lead samples
+    diag4(261:264) = uint8([254; 255; 255; 255]); % rejected min command lead: -2 ticks
+    diag4(277:279) = uint8([56; 1; 10]);
+    diag4(280) = uint8(mod(sum(double(diag4(3:279))), 256));
+    diag5 = zeros(408, 1, 'uint8');
+    diag5(1:4) = uint8([235; 144; 148; 1]); % payload 404 bytes
+    diag5(5:276) = diag4(5:276);
+    diag5(5) = 5;
+    diag5(277) = 64; % accepted timer-to-task average
+    diag5(281) = 128; % accepted timer-to-task maximum
+    diag5(373) = 192; % rejected write-data average
+    diag5(397:400) = uint8([0; 1; 0; 0]); % rejected timer-to-start average
+    diag5(405:407) = uint8([56; 1; 11]);
+    diag5(408) = uint8(mod(sum(double(diag5(3:407))), 256));
+    diag6 = zeros(472, 1, 'uint8');
+    diag6(1:4) = uint8([235; 144; 212; 1]); % payload 468 bytes
+    diag6(5:404) = diag5(5:404);
+    diag6(5) = 6;
+    diag6(405) = 64; % accepted clock read average
+    diag6(445) = 128; % rejected timer adjustment average
+    diag6(469:471) = uint8([56; 1; 12]);
+    diag6(472) = uint8(mod(sum(double(diag6(3:471))), 256));
+    diag7 = zeros(496, 1, 'uint8');
+    diag7(1:4) = uint8([235; 144; 236; 1]); % payload 492 bytes
+    diag7(5:468) = diag6(5:468);
+    diag7(5) = 7;
+    diag7(469:472) = uint8([212; 255; 255; 255]); % -44 ppm
+    diag7(473:4:489) = uint8([3; 71; 22; 86; 2]);
+    diag7(493:495) = uint8([56; 1; 13]);
+    diag7(496) = uint8(mod(sum(double(diag7(3:495))), 256));
+    mixedDiag = thumac_parse_stream([diag; diag2; diag3; diag4; diag5; diag6; diag7]);
+    assert(isequal(double([mixedDiag.diag.version]), [1 2 3 4 5 6 7]));
+    assert(mixedDiag.diag(3).device_id == 11 && mixedDiag.diag(3).tdma_ref_id == 8);
+    assert(mixedDiag.diag(3).tdma_tx_unlocked == 19);
+    assert(mixedDiag.diag(3).tdma_max_sync_error_us == 72);
+    assert(mixedDiag.diag(3).tx_accepted_samples == 0);
+    tx = mixedDiag.diag(4);
+    assert(tx.tx_write_data_fail == 3 && tx.tx_start_fail == 7);
+    assert(tx.tx_hpdwarn == 2 && tx.tx_txerr == 5);
+    assert(tx.tx_last_fail_status == hex2dec('12345678') && tx.tx_last_fail_state == hex2dec('D0000'));
+    assert(tx.tx_accepted_samples == 10 && tx.tx_accepted_command_max == 42);
+    assert(tx.tx_rejected_samples == 7 && tx.tx_rejected_command_min == -2);
+    assert(tx.tx_accepted_cycles_dispatch_avg == 0);
+    tx5 = mixedDiag.diag(5);
+    assert(tx5.tx_accepted_cycles_dispatch_avg == 64 && tx5.tx_accepted_cycles_dispatch_max == 128);
+    assert(tx5.tx_rejected_cycles_write_data_avg == 192 && tx5.tx_rejected_cycles_to_start_avg == 256);
+    assert(tx5.tx_accepted_cycles_read_clock_avg == 0);
+    tx6 = mixedDiag.diag(6);
+    assert(tx6.tx_accepted_cycles_read_clock_avg == 64 && tx6.tx_rejected_cycles_adjust_timer_avg == 128);
+    assert(tx6.reference_rate_updates == 0);
+    tx7 = mixedDiag.diag(7);
+    assert(tx7.reference_rate_ppm == -44 && tx7.reference_rate_updates == 3);
+    assert(tx7.antenna1_rx_ok == 71 && tx7.antenna1_rx_error == 22);
+    assert(tx7.antenna2_rx_ok == 86 && tx7.antenna2_rx_error == 2);
+
     assert(result.profile(1).version == 1 && result.profile(1).sequence == 9);
     assert(result.profile(1).uwb_init.total_cycles == uint64(2^32));
     assert(result.profile(1).aoa.calls == 2);
@@ -134,14 +210,14 @@ function thumac_parser_selftest()
     profile4b = profile3b;
     profile4b([5, 143]) = uint8([4; 16]);
     profile4b(end) = uint8(mod(sum(double(profile4b(3:end - 1))), 256));
-    mixedPpsProfiles = thumac_parse_stream([profile3; profile3b; profile4; profile4b]);
-    assert(mixedPpsProfiles.profile(2).aoa.calls == 3);
-    assert(mixedPpsProfiles.profile(4).aoa.calls == 0);
-    assert(mixedPpsProfiles.profile(4).pps_calc.calls == 3);
-    ppsWindow = thumac_profile_window(mixedPpsProfiles.profile);
-    assert(ppsWindow.available && ppsWindow.snapshot_count == 2);
-    assert(ppsWindow.slots.pps_calc.calls == 1 && ppsWindow.slots.pps_calc.mean_us == 100);
-    assert(ppsWindow.idle_percent == 50);
+    mixedTdmaProfiles = thumac_parse_stream([profile3; profile3b; profile4; profile4b]);
+    assert(mixedTdmaProfiles.profile(2).aoa.calls == 3);
+    assert(mixedTdmaProfiles.profile(4).aoa.calls == 0);
+    assert(mixedTdmaProfiles.profile(4).tdma_calc.calls == 3);
+    tdmaWindow = thumac_profile_window(mixedTdmaProfiles.profile);
+    assert(tdmaWindow.available && tdmaWindow.snapshot_count == 2);
+    assert(tdmaWindow.slots.tdma_calc.calls == 1 && tdmaWindow.slots.tdma_calc.mean_us == 100);
+    assert(tdmaWindow.idle_percent == 50);
 
     beforeWrap = result.profile(2);
     afterWrap = beforeWrap;
@@ -208,6 +284,7 @@ function thumac_parser_selftest()
     report3.pair_meass(1).swarm_id = uint16(1);
     report3.pair_meass(1).dev_id = uint8(3);
     report3.pair_meass(1).dist = uint16(200);
+    report3.pair_meass(1).los_flag = uint8(129);
     report3.pair_meass(1).aoa = int16(0); % Zero degrees is valid.
     neighbors = thumac_neighbor_stats([report1; report2; report3]);
     assert(neighbors.online_count == 1 && neighbors.seen_count == 2);
@@ -216,7 +293,61 @@ function thumac_parser_selftest()
     assert(abs(neighbors.peers(1).angle_std_deg - sqrt(2)) < 1e-10);
     assert(neighbors.peers(1).distance_mean_m == 2);
     assert(neighbors.peers(2).angle_mean_deg == 0);
-    noPeers = thumac_neighbor_stats(result.uwb);
+    receptionOnly = report3;
+    receptionOnly.pair_meass(1).dist = uint16(0);
+    receptionOnly.pair_meass(1).los_flag = uint8(128);
+    mixed = thumac_neighbor_stats([report3; receptionOnly]);
+    assert(mixed.online_count == 1 && mixed.seen_count == 1);
+    assert(mixed.peers.sample_count == 2 && mixed.peers.range_count == 1);
+    assert(mixed.peers.angle_count == 1 && mixed.peers.latest_angle_deg == 0);
+    emptyReport = report3;
+    [emptyReport.pair_meass.dev_id] = deal(uint8(0));
+    noPeers = thumac_neighbor_stats(emptyReport);
     assert(noPeers.online_count == 0 && noPeers.seen_count == 0);
+    % Sparse slot IDs must retain their row/column positions on the wire.
+    ids = [2 3 7 8 11 15];
+    stamps = zeros(16, 16, 'uint64');
+    stamps(ids, ids) = uint64(reshape(1:36, 6, 6)) + bitshift(uint64(1), 39);
+    rx = zeros(16, 1, 'uint64');
+    rx(setdiff(ids, 8)) = uint64(101:105);
+    full = matrix_test_frame(stamps, rx, 255);
+    weak = stamps;
+    weak(15, :) = 0;
+    weak(2, 7) = 0;
+    rx(15) = 0;
+    partial = matrix_test_frame(weak, rx, 0);
+    replay = thumac_parse_stream([uwb; full; partial; full(1:32)]);
+    assert(replay.stats.uwb_packet_num == 1 && replay.stats.matrix_packet_num == 2);
+    assert(replay.stats.incomplete_tail_bytes == 32);
+    assert(replay.stats.matrix_missing_estimate == 0);
+    assert(isequal(replay.matrix(1).stamps, stamps));
+    assert(isequal(replay.matrix(2).local_rx, rx));
+    q = thumac_matrix_quality(replay.matrix, ids, 6);
+    assert(q.expected_nodes_observed && q.complete_frame_count == 1);
+    assert(q.local_rx_count(end) == 1 && q.local_tx_count == 2);
+    assert(q.link_when_observed_percent(1, 3) == 50);
+    assert(q.link_when_observed_percent(end, 1) == 100);
+    assert(q.link_all_frames_percent(end, 1) == 50);
+    assert(~q.all_sampled_frames_complete);
+    q = thumac_matrix_quality(replay.matrix(1), [], 6);
+    assert(isequal(q.observed_ids, ids) && q.all_sampled_frames_complete);
+    q = thumac_matrix_quality(replay.matrix(1), [2 3 7 8 11 16], 6);
+    assert(~q.expected_nodes_observed && ~q.all_sampled_frames_complete);
+    broken = full;
+    broken(end) = bitxor(broken(end), uint8(1));
+    recovered = thumac_parse_stream([broken; partial]);
+    assert(recovered.stats.crc_errors == 1 && recovered.stats.matrix_packet_num == 1);
+
     fprintf('THUMAC parser self-test passed.\n');
+end
+
+function frame = matrix_test_frame(stamps, rx, sequence)
+    n = numel(rx);
+    len = 16 + 8 * n * (n + 1);
+    rows = stamps.';
+    values = [rows(:); rx(:)];
+    frame = [uint8([235; 144; mod(len, 256); floor(len / 256)]); ...
+        typecast(NaN, 'uint8').'; uint8([1; 8; 0; n]); ...
+        typecast(values, 'uint8'); uint8([60; 0; sequence; 0])];
+    frame(end) = uint8(mod(sum(double(frame(3:end-1))), 256));
 end

@@ -166,6 +166,7 @@ void uwb_report_fillin_aoa( uint8 msg_type, uint8 self_dev_id, uint8 pair_dev_id
 void uwb_report_mark_ready();
 uint8 uwb_report_check_ready();
 void uwb_report_fillin_remains_and_send( uint8 msg_type, void (*cb) ( uint32 len, uint8* ptr ) );
+void uwb_report_fillin_tdma_peer(uint8 self_dev_id, uint8 pair_dev_id, uint8 angle_valid);
 void uwb_report_fillin_stamps( uint8 msg_type, int64 tx_stamp, int64 rx_stamp, uint8 self_dev_id, uint8 pair_dev_id );
 void uwb_report_fillin_tdoa( uint8 msg_type, int16 tdoa_val, uint8 tdoa_id, uint8 self_dev_id, uint8 pair_dev_id, uint8 target_dev_id );
 void uwb_report_fillin_pair_aoa( uint8 msg_type, int16 aoa_val, uint8 aoa_id, uint8 self_dev_id, uint8 pair_dev_id, uint8 target_dev_id );

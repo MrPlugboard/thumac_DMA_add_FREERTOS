@@ -12,7 +12,7 @@ set( serial_inst, 'BaudRate', BaudRate );
 set( serial_inst, 'InputBufferSize', 2048 );
 fopen( serial_inst );
 
-fprintf( serial_inst, "%s", "$CFG OTA\r\n" );
+fprintf( serial_inst, "%s", "AT+OTA\r\n" );
 
 ret_msg = fscanf( serial_inst );
 

@@ -1,7 +1,12 @@
+close all;clc;clear all;
 % THUMAC UART check. Edit these settings, then click Run in MATLAB.
-source = 'COM7';              % Serial port, or a .bin/.txt/.hex capture file
+source = 'COM6';              % Serial port, or a .bin/.txt/.hex capture file
+expectedNodeIds = [8 11];    % Active nodes for the two-board TDMA test.
+expectedNodeCount = 2;
+plotMatrix = true;
 durationSeconds = 30;        % Live serial capture time
 baudRate = 460800;
+slotUs = 2500;                % Match SLOT_US reported by AT+MACCFG?
 fileDurationSeconds = [];    % Old file without .mat: set actual capture time here
 plotNeighbors = true;        % Show and save neighbor distribution chart
 plotImu = true;              % Show accelerometer and gyroscope time series
@@ -114,30 +119,34 @@ plotImu = true;              % Show accelerometer and gyroscope time series
     result = thumac_parse_stream(raw);
     result.source = source;
     result.capture_file = captureFile;
+    result.matrix_quality = thumac_matrix_quality(result.matrix, ...
+        expectedNodeIds, expectedNodeCount);
     result.neighbors = thumac_neighbor_stats(result.uwb);
     result.profile_window = thumac_profile_window(result.profile);
     result.neighbor_plot_file = '';
     if ~isempty(captureDurationSeconds)
         result.frequency = thumac_measure_frequency(result, ...
-            captureDurationSeconds, chunkEndBytes, chunkEndTimesSeconds);
+            captureDurationSeconds, chunkEndBytes, chunkEndTimesSeconds, slotUs);
     else
         result.frequency = [];
     end
 
     s = result.stats;
     fprintf('\n=== THUMAC UART result ===\n');
-    fprintf('Raw bytes: %d | IMU: %d | UWB: %d | diagnostics: %d | timing: %d\n', ...
+    fprintf('Raw bytes: %d | IMU: %d | UWB: %d | matrices: %d | diagnostics: %d | timing: %d\n', ...
         result.raw_byte_count, s.imu_packet_num, s.uwb_packet_num, ...
-        s.diag_packet_num, s.profile_packet_num);
+        s.matrix_packet_num, s.diag_packet_num, s.profile_packet_num);
     fprintf('Checksum errors: %d | Bad length/type: %d/%d | Skipped bytes: %d | Partial tail: %d\n', ...
         s.crc_errors, s.invalid_length, s.invalid_type, ...
         s.discarded_bytes, s.incomplete_tail_bytes);
-    fprintf('Estimated missing IDs IMU/UWB: %d/%d | Duplicate IDs: %d/%d | Large jumps: %d/%d\n', ...
-        s.imu_missing_estimate, s.uwb_missing_estimate, ...
-        s.imu_duplicate_ids, s.uwb_duplicate_ids, ...
-        s.imu_large_jumps, s.uwb_large_jumps);
-    fprintf('UWB ID reset candidates: %d (ID returned to 1 outside normal 0->1 wrap)\n', ...
-        s.uwb_reset_candidates);
+    if isempty(result.matrix) || ~isempty(result.imu) || ~isempty(result.uwb)
+        fprintf('Estimated missing IDs IMU/UWB: %d/%d | Duplicate IDs: %d/%d | Large jumps: %d/%d\n', ...
+            s.imu_missing_estimate, s.uwb_missing_estimate, ...
+            s.imu_duplicate_ids, s.uwb_duplicate_ids, ...
+            s.imu_large_jumps, s.uwb_large_jumps);
+        fprintf('UWB ID reset candidates: %d (ID returned to 1 outside normal 0->1 wrap)\n', ...
+            s.uwb_reset_candidates);
+    end
     if s.diag_packet_num > 0
         fprintf('Diagnostic sequence: estimated missing %d, duplicates %d\n', ...
             s.diag_missing_estimate, s.diag_duplicate_ids);
@@ -146,23 +155,25 @@ plotImu = true;              % Show accelerometer and gyroscope time series
         fprintf('Timing sequence: estimated missing %d, duplicates %d\n', ...
             s.profile_missing_estimate, s.profile_duplicate_ids);
     end
-    if isempty(result.frequency)
-        fprintf('Frequency unavailable: set fileDurationSeconds at the top for old files.\n');
-    else
-        f = result.frequency;
-        fprintf('Measured over %.3f s (valid frames only):\n', f.capture_duration_seconds);
-        streamNames = {'IMU', 'UWB'};
-        streams = {f.imu, f.uwb};
-        for streamIndex = 1:2
-            stream = streams{streamIndex};
-            fprintf('%s: %.2f Hz / target %.0f Hz (%.1f%%), %d valid frames\n', ...
-                streamNames{streamIndex}, stream.average_hz, stream.target_hz, ...
-                stream.target_percent, stream.valid_frames);
-            if ~isempty(stream.per_second_counts)
-                counts = stream.per_second_counts;
-                fprintf('  Complete 1 s windows: min %d, mean %.1f, max %d frames/s; below target %d/%d\n', ...
-                    min(counts), mean(counts), max(counts), ...
-                    sum(counts < stream.target_hz), numel(counts));
+    if isempty(result.matrix) || ~isempty(result.imu) || ~isempty(result.uwb)
+        if isempty(result.frequency)
+            fprintf('Frequency unavailable: set fileDurationSeconds at the top for old files.\n');
+        else
+            f = result.frequency;
+            fprintf('Measured over %.3f s (valid frames only):\n', f.capture_duration_seconds);
+            streamNames = {'IMU', 'UWB'};
+            streams = {f.imu, f.uwb};
+            for streamIndex = 1:2
+                stream = streams{streamIndex};
+                fprintf('%s: %.2f Hz / target %.2f Hz (%.1f%%), %d valid frames\n', ...
+                    streamNames{streamIndex}, stream.average_hz, stream.target_hz, ...
+                    stream.target_percent, stream.valid_frames);
+                if ~isempty(stream.per_second_counts)
+                    counts = stream.per_second_counts;
+                    fprintf('  Complete 1 s windows: min %d, mean %.1f, max %d frames/s; below target %d/%d\n', ...
+                        min(counts), mean(counts), max(counts), ...
+                        sum(counts < stream.target_hz), numel(counts));
+                end
             end
         end
     end
@@ -179,14 +190,19 @@ plotImu = true;              % Show accelerometer and gyroscope time series
             last.msg_id, last.dev_id, result.neighbors.online_count, ...
             result.neighbors.seen_count);
     end
-    if result.neighbors.seen_count == 0
-        fprintf('No valid neighbor measurements (peer ID and distance must be nonzero).\n');
-    else
+    if ~isempty(result.matrix_quality)
+        show_matrix_quality(result, captureDurationSeconds, plotMatrix);
+    end
+    if isempty(result.matrix_quality) && result.neighbors.seen_count == 0
+        fprintf('No neighbors reported in this capture.\n');
+    elseif result.neighbors.seen_count > 0
         fprintf('Neighbor measurements: distance in m, AoA in signed degrees [-180,180).\n');
         fprintf('Online means present in the last valid UWB frame; statistics use the full capture.\n');
         fprintf('Angle mean/SD and P10-P90 account for the +/-180 degree wrap.\n');
-        fprintf('Observed raw AoA range: %d to %d deg\n', ...
-            result.neighbors.raw_angle_min_deg, result.neighbors.raw_angle_max_deg);
+        if ~isempty(result.neighbors.raw_angle_min_deg)
+            fprintf('Observed raw AoA range: %d to %d deg\n', ...
+                result.neighbors.raw_angle_min_deg, result.neighbors.raw_angle_max_deg);
+        end
         showSwarm = any([result.neighbors.peers.swarm_id] ~= 0);
         for peerIndex = 1:result.neighbors.seen_count
             peer = result.neighbors.peers(peerIndex);
@@ -197,24 +213,30 @@ plotImu = true;              % Show accelerometer and gyroscope time series
             else
                 peerLabel = sprintf('peer=%d', peer.dev_id);
             end
-            fprintf('  %s %s: last distance %.2f m, angle %.1f deg | n=%d, present in %.1f%% of UWB reports, last seen %d frames ago\n', ...
-                peerLabel, state, peer.latest_distance_m, ...
-                peer.latest_angle_deg, peer.sample_count, ...
-                peer.report_presence_percent, peer.last_seen_age_frames);
-            fprintf('    distance mean %.2f +/- %.2f m, P10/median/P90 %.2f/%.2f/%.2f m, min/max %.2f/%.2f m\n', ...
-                peer.distance_mean_m, peer.distance_std_m, ...
-                peer.distance_p10_m, peer.distance_median_m, ...
-                peer.distance_p90_m, peer.distance_min_m, peer.distance_max_m);
-            fprintf('    angle circular mean %.1f +/- %.1f deg, P10-P90 offsets %.1f to %.1f deg, concentration R=%.2f\n', ...
-                peer.angle_mean_deg, peer.angle_std_deg, ...
-                peer.angle_p10_offset_deg, peer.angle_p90_offset_deg, ...
-                peer.angle_resultant_length);
-            if peer.angle_resultant_length < 0.2
-                fprintf('    Angle directions are widely spread; the circular mean is unstable.\n');
+            fprintf('  %s %s | present %d (%.1f%%), range %d (%.1f%%), AoA %d (%.1f%%), last seen %d frames ago\n', ...
+                peerLabel, state, peer.sample_count, peer.report_presence_percent, ...
+                peer.range_count, peer.range_report_percent, ...
+                peer.angle_count, peer.angle_report_percent, peer.last_seen_age_frames);
+            if peer.range_count > 0
+                fprintf('    last distance %.2f m\n', peer.latest_distance_m);
+                fprintf('    distance mean %.2f +/- %.2f m, P10/median/P90 %.2f/%.2f/%.2f m, min/max %.2f/%.2f m\n', ...
+                    peer.distance_mean_m, peer.distance_std_m, ...
+                    peer.distance_p10_m, peer.distance_median_m, ...
+                    peer.distance_p90_m, peer.distance_min_m, peer.distance_max_m);
+            end
+            if peer.angle_count > 0
+                fprintf('    last angle %.1f deg\n', peer.latest_angle_deg);
+                fprintf('    angle circular mean %.1f +/- %.1f deg, P10-P90 offsets %.1f to %.1f deg, concentration R=%.2f\n', ...
+                    peer.angle_mean_deg, peer.angle_std_deg, ...
+                    peer.angle_p10_offset_deg, peer.angle_p90_offset_deg, ...
+                    peer.angle_resultant_length);
+                if peer.angle_resultant_length < 0.2
+                    fprintf('    Angle directions are widely spread; the circular mean is unstable.\n');
+                end
             end
         end
     end
-    if plotNeighbors
+    if plotNeighbors && (isempty(result.matrix_quality) || ~isempty(result.uwb))
         plotFile = [captureFile '.neighbors.png'];
         try
             thumac_plot_neighbors(result.neighbors, plotFile);
@@ -230,6 +252,9 @@ plotImu = true;              % Show accelerometer and gyroscope time series
         catch plotError
             warning('THUMAC:Plot', 'Could not draw IMU chart: %s', plotError.message);
         end
+    end
+    if ~isempty(result.diag)
+        show_tdma_tx_diagnostics(result.diag([result.diag.version] >= 3));
     end
     if numel(result.diag) >= 2
         firstDiag = result.diag(1);
@@ -370,10 +395,176 @@ plotImu = true;              % Show accelerometer and gyroscope time series
     end
     if result.both_streams_present
         fprintf('Both IMU and UWB frames were decoded. Inspect values and error counters above.\n');
-    else
+    elseif isempty(result.matrix_quality)
         fprintf('One or both frame types were absent in this capture.\n');
     end
     fprintf('Raw capture: %s\n', result.capture_file);
+
+function show_tdma_tx_diagnostics(diag)
+    if numel(diag) < 2, return; end
+    % Use the most recent uninterrupted capture from one device.
+    start = 1;
+    for k = 2:numel(diag)
+        if diag(k).device_id ~= diag(k-1).device_id || ...
+                diag(k).version ~= diag(k-1).version || ...
+                diag(k).uptime_ticks < diag(k-1).uptime_ticks
+            start = k;
+        end
+    end
+    if start == numel(diag), return; end
+    diag = diag(start:end);
+    delta = @(name) mod(diff(double([diag.(name)])), 2^32);
+    slots = delta('tdma_tx_slots');
+    attempts = delta('timer_tx_attempts');
+    failed = delta('timer_tx_failures');
+    done = delta('tx_ok');
+    warmup = delta('tdma_tx_warmup');
+    noSync = delta('tdma_tx_no_sync');
+    noTarget = delta('tdma_tx_no_target');
+    unlocked = delta('tdma_tx_unlocked');
+    badLead = delta('tdma_tx_bad_lead');
+    rxPending = delta('timer_rx_pending');
+    refRx = delta('tdma_ref_rx');
+    rebases = delta('tdma_root_rebases');
+    resyncFailures = delta('tdma_resync_failures');
+    peak = double([diag(2:end).tdma_max_sync_error_us]);
+    fprintf('\n=== TDMA TX diagnostics, node %u ===\n', diag(end).device_id);
+    fprintf('  Reference ID %u at end | Own slots %d | TX attempts %d | start failures %d | TX OK %d\n', ...
+        diag(end).tdma_ref_id, sum(slots), sum(attempts), sum(failed), sum(done));
+    fprintf('  Skipped: warmup %d | no reference lock %d | no target %d | sync error limit %d | lead time %d\n', ...
+        sum(warmup), sum(noSync), sum(noTarget), sum(unlocked), sum(badLead));
+    fprintf('  RX pending at TX slot: %d\n', sum(rxPending));
+    fprintf('  Reference RX %d | resync failures %d | root rebases %d | peak sync error %.0f us\n', ...
+        sum(refRx), sum(resyncFailures), sum(rebases), max(peak));
+    fprintf('  Interval details (one row per diagnostic snapshot interval):\n');
+    seconds = (double([diag(2:end).uptime_ticks]) - double(diag(1).uptime_ticks)) / 1024;
+    disp(table(seconds.', double([diag(2:end).tdma_ref_id]).', slots.', ...
+        unlocked.', badLead.', rxPending.', attempts.', failed.', done.', ...
+        refRx.', rebases.', peak.', 'VariableNames', ...
+        {'Time_s', 'RefID', 'Slots', 'SyncLimit', 'LeadTime', 'RxPending', ...
+        'Attempts', 'StartFail', 'TxOK', 'RefRx', 'RootRebases', 'MaxSyncError_us'}));
+    if diag(end).version < 4, return; end
+
+    fprintf('  StartFail stages: write data %d | set delay %d | set length %d | open TX %d | start command %d\n', ...
+        sum(delta('tx_write_data_fail')), sum(delta('tx_set_delay_fail')), ...
+        sum(delta('tx_set_length_fail')), sum(delta('tx_open_fail')), sum(delta('tx_start_fail')));
+    hpdwarn = delta('tx_hpdwarn');
+    txerr = delta('tx_txerr');
+    fprintf('  DW3000 start failure flags: HPDWARN %d | TXERR %d\n', sum(hpdwarn), sum(txerr));
+    windows = diag(2:end);
+    lastFailure = find([windows.tx_rejected_samples] > 0, 1, 'last');
+    if ~isempty(lastFailure)
+        last = windows(lastFailure);
+        fprintf('  Last rejected start: SYS_STATUS_LO=0x%08X | SYS_STATE_LO=0x%08X\n', ...
+            last.tx_last_fail_status, last.tx_last_fail_state);
+    end
+    print_tx_lead(windows, 'tx_accepted_', 'Accepted starts');
+    print_tx_lead(windows, 'tx_rejected_', 'Rejected starts');
+    if diag(end).version >= 5
+        fprintf('  nRF52840 CPU-cycle timing (64 MHz), mean/max in us\n');
+        print_tx_cycles(windows, 'tx_accepted_', 'Accepted starts');
+        print_tx_cycles(windows, 'tx_rejected_', 'Rejected starts');
+    end
+    if diag(end).version >= 7
+        if diag(end).device_id == diag(end).tdma_ref_id
+            fprintf('  Reference TIMER1 rate correction: %+d ppm | estimate updates %d\n', ...
+                diag(end).reference_rate_ppm, sum(delta('reference_rate_updates')));
+        end
+        fprintf('  RX by antenna state at IRQ: A1 OK %d / error %d | A2 OK %d / error %d\n', ...
+            sum(delta('antenna1_rx_ok')), sum(delta('antenna1_rx_error')), ...
+            sum(delta('antenna2_rx_ok')), sum(delta('antenna2_rx_error')));
+    end
+end
+
+function print_tx_cycles(windows, prefix, label)
+    sampleField = [prefix 'samples'];
+    samples = double([windows.(sampleField)]);
+    active = samples > 0;
+    if ~any(active), return; end
+    windows = windows(active);
+    samples = samples(active);
+    stages = {'dispatch', 'slot', 'precheck', 'clear_rx', ...
+        'write_data', 'configure', 'start_call', 'to_start'};
+    labels = {'timer to MAC task', 'MAC task to TX handler', 'build packet and precheck', ...
+        'clear RX/radio', 'write TX data (382 B)', 'configure TX', ...
+        'start call (includes result checks)', 'timer to start call'};
+    if windows(end).version >= 6
+        stages = [stages, {'read_clock', 'adjust_timer', 'other_irq', 'notify'}];
+        labels = [labels, {'IRQ read DW3000 clock', 'IRQ adjust local timer', ...
+            'remaining IRQ work before notify', 'notify to MAC task'}];
+    end
+    fprintf('    %s (%d)\n', label, sum(samples));
+    for k = 1:numel(stages)
+        field = [prefix 'cycles_' stages{k}];
+        values = double([windows.([field '_avg'])]);
+        peaks = double([windows.([field '_max'])]);
+        fprintf('      %s %.2f / %.2f\n', labels{k}, ...
+            sum(values .* samples) / (64 * sum(samples)), max(peaks) / 64);
+    end
+end
+
+function print_tx_lead(windows, prefix, label)
+    values = @(name) double([windows.([prefix name])]);
+    samples = values('samples');
+    keep = samples > 0;
+    if ~any(keep)
+        fprintf('  %s: no lead samples\n', label);
+        return;
+    end
+    windows = windows(keep);
+    values = @(name) double([windows.([prefix name])]) / 63897.6;
+    fprintf(['  %s (%d): lead min/max in us, timer %.1f/%.1f | task %.1f/%.1f | command %.1f/%.1f\n' ...
+        '    Max elapsed in us: timer to task %.1f | task to command %.1f\n'], ...
+        label, sum(samples), min(values('timer_min')), max(values('timer_max')), ...
+        min(values('task_min')), max(values('task_max')), ...
+        min(values('command_min')), max(values('command_max')), ...
+        max(values('dispatch_max')), max(values('prepare_max')));
+end
+
+function show_matrix_quality(result, durationSeconds, plotMatrix)
+    q = result.matrix_quality;
+    s = result.stats;
+    fprintf('\n=== TDMA timestamp coverage ===\n');
+    fprintf('Observer ID %d | expected nodes %d | observed IDs %s\n', ...
+        q.observer_id, q.expected_count, mat2str(q.observed_ids));
+    if ~isempty(durationSeconds)
+        fprintf('Matrix rate %.2f Hz\n', q.frame_count / durationSeconds);
+    end
+    fprintf('Matrix sequence: estimated missing %d, duplicates %d, large jumps %d\n', ...
+        s.matrix_missing_estimate, s.matrix_duplicate_ids, s.matrix_large_jumps);
+    if ~isempty(q.local_tx_count)
+        fprintf('Observer TX timestamp %d/%d frames\n', q.local_tx_count, q.frame_count);
+    end
+    for k = 1:numel(q.peer_ids)
+        fprintf('Observer RX from ID %d: %d/%d frames (%.1f%%)\n', ...
+            q.peer_ids(k), q.local_rx_count(k), q.frame_count, q.local_rx_percent(k));
+    end
+    fprintf('Complete timestamp sets for analyzed IDs %s: %d/%d frames\n', ...
+        mat2str(q.node_ids), q.complete_frame_count, q.frame_count);
+    if ~q.expected_nodes_observed
+        fprintf('Coverage incomplete: the expected node set was not fully observed.\n');
+    elseif q.all_sampled_frames_complete && s.matrix_missing_estimate == 0 && ...
+            s.matrix_duplicate_ids == 0 && s.matrix_large_jumps == 0 && s.crc_errors == 0
+        fprintf('All expected timestamps present in every sampled frame.\n');
+    else
+        fprintf('Timestamp or serial frame gaps were detected.\n');
+    end
+    labels = arrayfun(@(id) sprintf('ID%d', id), q.node_ids, 'UniformOutput', false);
+    if isempty(labels), return; end
+    fprintf('Link coverage when the receiver row was observable (rows RX, columns TX)\n');
+    disp(array2table(q.link_when_observed_percent, ...
+        'RowNames', labels, 'VariableNames', labels));
+    fprintf('Observable row counts, in ID order: %s\n', mat2str(q.row_observed_count));
+    if plotMatrix
+        figure('Name', 'TDMA timestamp coverage');
+        chart = heatmap(labels, labels, q.link_when_observed_percent);
+        chart.ColorLimits = [0 100];
+        chart.MissingDataLabel = 'Unobserved or self';
+        chart.Title = 'Timestamp presence when the receiver row was observable (%)';
+        chart.XLabel = 'Sender (TX)';
+        chart.YLabel = 'Receiver (RX)';
+    end
+end
 
 function draw_imu_series(imu, frequency)
     hasCaptureTimes = ~isempty(frequency) && ~isempty(frequency.imu.frame_times_seconds);

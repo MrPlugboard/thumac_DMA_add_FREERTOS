@@ -678,6 +678,11 @@ int dwt_starttx(uint8_t mode)
     return dw->dwt_driver->dwt_ops->ioctl(dw, DWT_STARTTX, 0, (void *)&mode);
 }
 
+int dwt_starttx_with_status(uint8_t mode, dwt_tx_start_status_t *status)
+{
+    return dw->dwt_driver->dwt_ops->ioctl(dw, DWT_STARTTX_WITH_STATUS, mode, status);
+}
+
 /*! ------------------------------------------------------------------------------------------------------------------
  * @brief This API function configures the reference time used for relative timing of delayed sending and reception.
  * The value is at a 8ns resolution.

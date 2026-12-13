@@ -187,6 +187,11 @@ void* mm_alloc( void* pool, int size )
 
 void mm_free( void* pool, void* data )
 {
+    if (data == NULL)
+    {
+        return;
+    }
+
     tiny_block_t * block = data_to_block( data );
     mark_block_as_free( block );
     combine_block( block );

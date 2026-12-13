@@ -15,52 +15,17 @@ NRF_FSTORAGE_DEF(nrf_fstorage_t fstorage_tag_cfg) =
 };
 
 
-void fstorage_evt_handler(nrf_fstorage_evt_t * p_evt)
+static void fstorage_evt_handler(nrf_fstorage_evt_t *p_evt)
 {
-    if (p_evt->result != NRF_SUCCESS)
-    {
-        //NRF_LOG_INFO("--> Event received: ERROR while executing an fstorage operation.");
-        return;
-    }
-
-    switch (p_evt->id)
-    {
-        case NRF_FSTORAGE_EVT_WRITE_RESULT:
-        {
-			
-        } break;
-
-        case NRF_FSTORAGE_EVT_ERASE_RESULT:
-        {
-		
-        } break;
-
-        default:
-            break;
+    if (p_evt->p_param != NULL) {
+        *(volatile ret_code_t *)p_evt->p_param = p_evt->result;
     }
 }
 
-
-void wait_for_flash_ready(nrf_fstorage_t const * p_fstorage)
+static void wait_for_flash_ready(void)
 {
-    /* While fstorage is busy, sleep and wait for an event. */
-    while (nrf_fstorage_is_busy(p_fstorage))
-    {
-    }
+    while (nrf_fstorage_is_busy(&fstorage_tag_cfg)) {}
 }
-
-
-
-static uint32_t nrf5_flash_end_addr_get()
-{
-    uint32_t const bootloader_addr = NRF_UICR->NRFFW[0];
-    uint32_t const page_sz         = NRF_FICR->CODEPAGESIZE;
-    uint32_t const code_sz         = NRF_FICR->CODESIZE;
-
-    return (bootloader_addr != 0xFFFFFFFF ?
-            bootloader_addr : (code_sz * page_sz));
-}
-
 
 void user_fstorage_init(void)
 {
@@ -71,24 +36,23 @@ void user_fstorage_init(void)
     APP_ERROR_CHECK(rc);
 }
 
-void user_erase_page_flash(u32 pageStartAddr, u32 pageNumber)
+ret_code_t user_erase_page_flash(u32 pageStartAddr, u32 pageNumber)
 {
-	ret_code_t rc;
-	rc =nrf_fstorage_erase(&fstorage_tag_cfg, pageStartAddr, pageNumber, NULL);
-	APP_ERROR_CHECK(rc);
-	wait_for_flash_ready(&fstorage_tag_cfg);
+    volatile ret_code_t result = NRF_ERROR_INTERNAL;
+    ret_code_t rc = nrf_fstorage_erase(&fstorage_tag_cfg, pageStartAddr, pageNumber, (void *)&result);
+    if (rc != NRF_SUCCESS) return rc;
+    wait_for_flash_ready();
+    return result;
 }
 
-
-void user_write_flash(u32 writeAddr, u32 * writeBuff, u16 writeByteLength)
+ret_code_t user_write_flash(u32 writeAddr, const void *writeBuff, u16 writeByteLength)
 {
-	ret_code_t rc;
-	//initially need to erase
-	rc =nrf_fstorage_erase(&fstorage_tag_cfg, writeAddr, 1, NULL);
-	
-	rc = nrf_fstorage_write(&fstorage_tag_cfg, writeAddr, (u8 *)writeBuff, writeByteLength, NULL);
-	APP_ERROR_CHECK(rc);
-	wait_for_flash_ready(&fstorage_tag_cfg);
+    /* LittleFS erases whole pages separately before programming. */
+    volatile ret_code_t result = NRF_ERROR_INTERNAL;
+    ret_code_t rc = nrf_fstorage_write(&fstorage_tag_cfg, writeAddr, writeBuff, writeByteLength, (void *)&result);
+    if (rc != NRF_SUCCESS) return rc;
+    wait_for_flash_ready();
+    return result;
 }
 
 void user_read_flash(u32 readAddr, u8 * readBuff, u16 readByteLength)
