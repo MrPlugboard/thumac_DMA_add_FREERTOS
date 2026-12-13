@@ -7,9 +7,25 @@
 升级完成后再次复位并启动应用。此过程不在应用内启动 BLE，也不停止 FreeRTOS 调度器。
 设备必须已烧录支持 `NRF_BL_DFU_ENTER_METHOD_GPREGRET` 的 bootloader。
 若未检测到 MBR/UICR 中的 bootloader 地址，命令返回 `CMD FAIL!`，应用继续运行。
-本仓库不包含 bootloader 镜像，首次验证应确认复位后出现 bootloader 广播。
-生成应用 OTA ZIP 前，将环境变量 `THUMAC_DFU_KEY` 设置为仓库外的签名私钥绝对路径，
-再执行 `supports/ble_programming/dfu.bat`。
+首次验证应确认复位后出现 bootloader 广播。
+
+## 发布固件
+
+在 Keil 中分别编译 THUMAC 应用和 `examples/dfu/secure_bootloader/pca10056_s140_ble/arm5_no_packs`
+下的 BLE bootloader。Keil 工程和 `.uvoptx` 随源码提交，项目的 `_build` 目录留在本地。
+安装 Nordic `nrfutil`（支持 `pkg` 和 `settings` 子命令）和 `mergehex`，将 `THUMAC_DFU_KEY`
+设置为仓库外的签名私钥绝对路径，再从仓库根目录运行：
+
+```powershell
+./build_factory_hex.cmd v1.2.0 2
+```
+
+第二个参数是写入 Nordic DFU 包和 settings 的应用版本整数。发布新固件时按板端升级策略递增；
+现有 bootloader 的版本默认使用 1，可用 `--bootloader-version` 指定。
+将 `output/firmware/v1.2.0/` 下的应用 HEX、工厂 HEX、已签名 OTA ZIP 和 `SHA256SUMS.txt`
+作为同一个 Git 标签对应的 GitHub Release 附件上传。打包脚本拒绝覆盖已有版本目录。
+只需要手机 OTA 包时可执行 `supports/ble_programming/dfu.bat v1.2.0 2`，
+输出到 `output/firmware/v1.2.0-ota/`。
 
 ## TDMA 组网诊断
 
@@ -114,7 +130,7 @@ Windows 上双击 `supports/thumac_monitor.cmd`，也可在仓库根目录运行
   暂停只冻结当前页面的帧显示，数据采集继续运行。
 - **OTA升级**通过选中的串口发送 `AT+OTA`，显示板端确认。使用电脑蓝牙升级时，在工作台所用
   Python 环境运行 `python -m pip install bleak==0.22.3`。设备进入 DFU 后点击「扫描 DFU 设备」，
-  按蓝牙地址选择目标，再选签名的 Nordic application ZIP（例如 `supports/ble_programming/thumac.zip`）
+  按蓝牙地址选择目标，再选 Release 里的签名 Nordic application ZIP
   并点击「开始蓝牙升级」。电脑蓝牙适配器直接通过 BLE 传包。板端仍使用原 bootloader 校验签名；
   页面显示传输进度和最终确认。「检查蓝牙连接」单独列出 Windows 当前已建立的 BLE 连接。
 - **调试器升级**通过 SEGGER J-Link Commander 和 SWD 将所选 Intel HEX 烧录至 nRF52840，
@@ -155,7 +171,7 @@ SN 由生效的节点 ID 自动生成，例如 ID 2 对应 `540119000002`，ID 1
 角度、在有效 UWB 报文中的出现比例，以及距离/角度的均值、样本标准差、P10/P90 分位数。
 距离从协议中的厘米换算为米。
 `plotNeighbors` 默认开启，会显示散点分布、P10–P90 区间和均值±标准差，
-并在原始 `.bin` 文件旁保存 `.bin.neighbors.png`。`result.neighbors` 保留每个邻居的
+并在 `output/matlab/` 保存 `.bin.neighbors.png`。`result.neighbors` 保留每个邻居的
 原始样本与统计结果。在线仅表示该邻居出现在最后一帧有效 UWB 报文中；
 采集期间出现过、最后一帧未出现的邻居标记为 `seen earlier`。
 图标题显示本机 ID，左侧显示邻居 ID。协议中的 `swarm_id` 当前固件未填充，
@@ -164,7 +180,7 @@ AoA 在当前 544 字节 UWB 报文中是有符号角度（约 −180° 到 180�
 统计使用环形均值和相对均值折返后的角度差，因此 179° 与 −179° 相差 2°。
 图中的角度散点也围绕各邻居的环形均值展开，便于看跨边界的分布。
 
-采集使用 460800、8N1、无流控；原始字节和接收时间分别保存为当前目录下的
+采集使用 460800、8N1、无流控；原始字节和接收时间分别保存为 `output/matlab/` 下的
 `thumac_capture_日期时间.bin` 和同名 `.bin.mat`。建议连续采集至少 30 秒，
 程序会按实际采集时长报告有效 IMU/UWB 帧的平均频率，并统计完整 1 秒窗口中的
 最小、平均、最大帧数及低于目标的窗口数（IMU 100 Hz，TDMA 二进制 UWB 25 Hz）。离线重放时，

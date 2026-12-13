@@ -13,6 +13,7 @@ plotImu = true;              % Show accelerometer and gyroscope time series
 
 % Results are printed below and remain in the workspace as "result".
     scriptDir = fileparts(mfilename('fullpath'));
+    outputDir = fullfile(scriptDir, 'output', 'matlab');
     addpath(scriptDir);
     source = char(source);
     [~, ~, extension] = fileparts(source);
@@ -20,6 +21,11 @@ plotImu = true;              % Show accelerometer and gyroscope time series
     if isCaptureFile && ~isfile(source)
         sourceInScriptDir = fullfile(scriptDir, source);
         if isfile(sourceInScriptDir), source = sourceInScriptDir; end
+        [sourceDir, sourceName, sourceExtension] = fileparts(source);
+        if isempty(sourceDir) || strcmpi(sourceDir, scriptDir)
+            savedCapture = fullfile(outputDir, [sourceName sourceExtension]);
+            if ~isfile(source) && isfile(savedCapture), source = savedCapture; end
+        end
     end
     captureDurationSeconds = [];
     chunkEndBytes = [];
@@ -101,7 +107,8 @@ plotImu = true;              % Show accelerometer and gyroscope time series
         if isempty(chunks), raw = zeros(0, 1, 'uint8');
         else, raw = vertcat(chunks{:}); end
 
-        captureFile = fullfile(scriptDir, ...
+        ensure_output_dir(outputDir);
+        captureFile = fullfile(outputDir, ...
             ['thumac_capture_' datestr(now, 'yyyymmdd_HHMMSS') '.bin']);
         fid = fopen(captureFile, 'wb');
         if fid < 0, error('THUMAC:File', 'Cannot save %s', captureFile); end
@@ -237,8 +244,10 @@ plotImu = true;              % Show accelerometer and gyroscope time series
         end
     end
     if plotNeighbors && (isempty(result.matrix_quality) || ~isempty(result.uwb))
-        plotFile = [captureFile '.neighbors.png'];
         try
+            ensure_output_dir(outputDir);
+            [~, captureName, captureExt] = fileparts(captureFile);
+            plotFile = fullfile(outputDir, [captureName captureExt '.neighbors.png']);
             thumac_plot_neighbors(result.neighbors, plotFile);
             result.neighbor_plot_file = plotFile;
             fprintf('Neighbor chart: %s\n', plotFile);
@@ -399,6 +408,13 @@ plotImu = true;              % Show accelerometer and gyroscope time series
         fprintf('One or both frame types were absent in this capture.\n');
     end
     fprintf('Raw capture: %s\n', result.capture_file);
+
+function ensure_output_dir(outputDir)
+    if ~isfolder(outputDir)
+        [ok, message] = mkdir(outputDir);
+        if ~ok, error('THUMAC:File', 'Cannot create %s: %s', outputDir, message); end
+    end
+end
 
 function show_tdma_tx_diagnostics(diag)
     if numel(diag) < 2, return; end

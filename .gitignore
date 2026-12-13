@@ -1,5 +1,9 @@
 # Build products
 build/
+/output/
+/examples/ble_peripheral/ble_app_buttonless_dfu/pca10056/s140/arm5_no_packs/_build/
+/examples/dfu/secure_bootloader/pca10056_s140_ble/arm5_no_packs/_build/
+/supports/ble_programming/nrf52840_xxaa.hex
 *.o
 *.o.d
 *.d
@@ -26,5 +30,5 @@ __pycache__/
 /supports/ble_programming/private.pem
 
 # Data
-*.mat
-*.png
+/thumac_capture_*.bin.mat
+/thumac_capture_*.neighbors.png
